@@ -68,6 +68,7 @@ export const nativeCall = {
   canChooseSpeaker: false,
 
   configure(_server: string | null, _token: string | null) {},
+  savedSession: (): Promise<{server: string; token: string} | null> => Promise.resolve(null),
   getLaunchAction: (): Promise<LaunchAction | null> => Promise.resolve(null),
   onAction: (_cb: (a: LaunchAction) => void) => () => {},
   callStarted(_peer: string) {},
