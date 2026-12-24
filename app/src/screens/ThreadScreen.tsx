@@ -10,6 +10,7 @@ import {formatNumber} from '../format';
 import {lineName} from '../lines';
 import {store, threadKey, ThreadRef, useContactName, useStore} from '../store';
 import {useTheme} from '../theme';
+import {useKeyboardHeight} from '../keyboard';
 
 const SEGMENT = 160;
 const MAX = 10 * SEGMENT;
@@ -64,9 +65,10 @@ export default function ThreadScreen({thread, onBack, onContact}: {thread: Threa
 
   const parts = Math.max(1, Math.ceil(draft.length / SEGMENT));
   const lineDown = sip?.status !== 'registered';
+  const keyboard = useKeyboardHeight();
 
   return (
-    <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={styles.root}>
+    <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={[styles.root, {paddingBottom: keyboard}]}>
       <AppHeader
         onBack={onBack}
         avatar={<Avatar peer={peer} size={32} />}
@@ -81,6 +83,7 @@ export default function ThreadScreen({thread, onBack, onContact}: {thread: Threa
         keyExtractor={m => m.id}
         contentContainerStyle={styles.listContent}
         onContentSizeChange={() => list.current?.scrollToEnd({animated: false})}
+        onLayout={() => list.current?.scrollToEnd({animated: false})}
         renderItem={({item}) => <Bubble m={item} />}
       />
       {error ? <Text style={[styles.error, {color: t.danger}]}>{error}</Text> : null}
