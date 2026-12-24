@@ -2,3 +2,4 @@ release.keystore
 keystore.env
 *.apk
 *.aab
+sideload-version.env
