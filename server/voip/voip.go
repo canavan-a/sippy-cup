@@ -255,7 +255,7 @@ func (l *Line) newServer() error {
 // sipgo hands to our server side. If it drops, keepalive notices and we
 // register again on a new one.
 func (l *Line) startTLS(local net.IP) error {
-	tc := &tls.Config{ServerName: l.cfg.Server, MinVersion: tls.VersionTLS12}
+	tc := &tls.Config{ServerName: l.cfg.Server, MinVersion: tls.VersionTLS12, CipherSuites: sipCiphers}
 	if l.cfg.TLSCAFile != "" {
 		pem, err := os.ReadFile(l.cfg.TLSCAFile)
 		if err != nil {
@@ -560,4 +560,20 @@ func (l *Line) from() *sip.FromHeader {
 	h := &sip.FromHeader{Address: l.aor}
 	h.Params.Add("tag", sip.GenerateTagN(10))
 	return h
+}
+
+// sipCiphers are the TLS 1.2 suites we offer the POP (TLS 1.3 ones aren't
+// configurable, and come first anyway). Forward-secret ECDHE first; then RSA
+// key exchange, which Go leaves out by default but VoIP.ms's POPs need: as
+// of Dec 2026 they take only TLS 1.2 with RSA key exchange (AES-GCM, or
+// AES-CBC). The certificate is still checked either way.
+var sipCiphers = []uint16{
+	tls.TLS_ECDHE_ECDSA_WITH_AES_128_GCM_SHA256,
+	tls.TLS_ECDHE_RSA_WITH_AES_128_GCM_SHA256,
+	tls.TLS_ECDHE_ECDSA_WITH_AES_256_GCM_SHA384,
+	tls.TLS_ECDHE_RSA_WITH_AES_256_GCM_SHA384,
+	tls.TLS_ECDHE_ECDSA_WITH_CHACHA20_POLY1305_SHA256,
+	tls.TLS_ECDHE_RSA_WITH_CHACHA20_POLY1305_SHA256,
+	tls.TLS_RSA_WITH_AES_256_GCM_SHA384,
+	tls.TLS_RSA_WITH_AES_128_GCM_SHA256,
 }

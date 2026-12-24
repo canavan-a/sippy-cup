@@ -2,9 +2,8 @@ package voip
 
 import (
 	"context"
-	"crypto/ecdsa"
-	"crypto/elliptic"
 	"crypto/rand"
+	"crypto/rsa"
 	"crypto/tls"
 	"crypto/x509"
 	"crypto/x509/pkix"
@@ -24,15 +23,16 @@ import (
 	"main/config"
 )
 
-// testCert is a self-signed certificate for 127.0.0.1, and its PEM file.
+// testCert is a self-signed certificate for 127.0.0.1, and its PEM file. RSA,
+// like VoIP.ms's, so RSA key exchange can be tested.
 func testCert(t *testing.T) (tls.Certificate, string) {
 	t.Helper()
-	key, _ := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	key, _ := rsa.GenerateKey(rand.Reader, 2048)
 	tmpl := &x509.Certificate{
 		SerialNumber: big.NewInt(1), Subject: pkix.Name{CommonName: "fake voip.ms"},
 		NotBefore: time.Now().Add(-time.Hour), NotAfter: time.Now().Add(time.Hour),
 		IPAddresses: []net.IP{net.IPv4(127, 0, 0, 1)}, IsCA: true, BasicConstraintsValid: true,
-		KeyUsage: x509.KeyUsageDigitalSignature | x509.KeyUsageCertSign, ExtKeyUsage: []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth},
+		KeyUsage: x509.KeyUsageDigitalSignature | x509.KeyUsageKeyEncipherment | x509.KeyUsageCertSign, ExtKeyUsage: []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth},
 	}
 	der, err := x509.CreateCertificate(rand.Reader, tmpl, tmpl, &key.PublicKey, key)
 	if err != nil {
@@ -48,7 +48,13 @@ func testCert(t *testing.T) (tls.Certificate, string) {
 // newFakeTLS is the fake registrar on SIP over TLS (Encrypted SIP Traffic).
 func newFakeTLS(t *testing.T, cert tls.Certificate) *fakeVoIPms {
 	t.Helper()
-	l, err := tls.Listen("tcp4", "127.0.0.1:0", &tls.Config{Certificates: []tls.Certificate{cert}})
+	// What the real POPs accept (newyork3, Dec 2026): TLS 1.2 with RSA key
+	// exchange only, no ECDHE, none of which Go offers by default.
+	l, err := tls.Listen("tcp4", "127.0.0.1:0", &tls.Config{
+		Certificates: []tls.Certificate{cert},
+		MaxVersion:   tls.VersionTLS12,
+		CipherSuites: []uint16{tls.TLS_RSA_WITH_AES_256_GCM_SHA384, tls.TLS_RSA_WITH_AES_128_GCM_SHA256},
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
