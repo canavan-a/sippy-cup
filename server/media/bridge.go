@@ -138,6 +138,7 @@ type Bridge struct {
 	offered   bool
 	haveIn    bool
 	closed    bool
+	ringStop  chan struct{} // the ringback playing to the app, if any
 
 	fromVoIPms, fromApp, sentVoIPms, forged atomic.Int64 // packet counts, logged at the end
 	OnFailed                                func()       // the app leg died (ICE failed, the app went away)
@@ -549,6 +550,7 @@ func (b *Bridge) SendDTMF(key string) error {
 }
 
 func (b *Bridge) Close() {
+	b.StopRingback()
 	b.mu.Lock()
 	if b.closed {
 		b.mu.Unlock()

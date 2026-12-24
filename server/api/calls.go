@@ -277,7 +277,11 @@ func (a *API) dial(c *gin.Context) {
 	}
 	call, err := line.SIP.Dial(to, b.SIPDescription(line.SIP.MediaIP()), func(sc *voip.Call) {
 		sc.OnEarly = startMedia
+		// Ringing with no audio from their end: play a ringback ourselves
+		// until theirs starts or they answer.
+		sc.OnRinging = b.Ringback
 		sc.OnAnswered = func(sdp []byte) {
+			b.StopRingback()
 			startMedia(sdp)
 			a.markActive(lc)
 		}
