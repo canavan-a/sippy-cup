@@ -1,0 +1,87 @@
+// Calls' Android side (android/…/CallModule.kt, CallService.kt): the
+// background listener that rings over the lock screen, call audio routing,
+// and the permissions a calling app needs.
+import {NativeEventEmitter, NativeModules, PermissionsAndroid, Platform} from 'react-native';
+
+const M = NativeModules.SippyCall;
+const emitter = M ? new NativeEventEmitter(M) : null;
+
+export interface LaunchAction {
+  action: 'answer' | 'ring' | 'show' | 'dismiss';
+  callId: string | null;
+}
+
+export interface CallPermissions {
+  mic: boolean;
+  notifications: boolean;
+  fullScreen: boolean;
+  battery: boolean;
+}
+
+export const nativeCall = {
+  /** Android has a ringing service; web rings from the page itself. */
+  backgroundRinging: true,
+  canChooseSpeaker: true,
+
+  configure(server: string | null, token: string | null) {
+    M?.configure(server, token);
+  },
+
+  getLaunchAction(): Promise<LaunchAction | null> {
+    return M ? M.getLaunchAction() : Promise.resolve(null);
+  },
+
+  onAction(cb: (a: LaunchAction) => void): () => void {
+    const sub = emitter?.addListener('SippyCallAction', cb);
+    return () => sub?.remove();
+  },
+
+  callStarted(peer: string) {
+    M?.callStarted(peer);
+  },
+  callEnded() {
+    M?.callEnded();
+  },
+  setSpeaker(on: boolean) {
+    M?.setSpeaker(on);
+  },
+  /** A soft beep for a keypad key. */
+  keyTone(key: string) {
+    M?.keyTone?.(key);
+  },
+
+  /** Stop this phone ringing for a call, without ending it for anyone else. */
+  ignoreRinging(id: string) {
+    M?.ignoreRinging?.(id);
+  },
+
+  // The service's notification rings; nothing to do in the app.
+  ringStart(_peer: string) {},
+  ringStop() {},
+
+  async ensureMic(): Promise<boolean> {
+    if (Platform.OS !== 'android') return true;
+    const r = await PermissionsAndroid.request(PermissionsAndroid.PERMISSIONS.RECORD_AUDIO);
+    return r === PermissionsAndroid.RESULTS.GRANTED;
+  },
+
+  /** Ask for what calls need, once, after sign-in. */
+  async askOnce(): Promise<void> {
+    if (Platform.OS !== 'android') return;
+    const wanted = [PermissionsAndroid.PERMISSIONS.RECORD_AUDIO];
+    if (Number(Platform.Version) >= 33) wanted.push(PermissionsAndroid.PERMISSIONS.POST_NOTIFICATIONS);
+    if (Number(Platform.Version) >= 31) wanted.push(PermissionsAndroid.PERMISSIONS.BLUETOOTH_CONNECT);
+    await PermissionsAndroid.requestMultiple(wanted);
+  },
+
+  async permissions(): Promise<CallPermissions> {
+    const mic = await PermissionsAndroid.check(PermissionsAndroid.PERMISSIONS.RECORD_AUDIO);
+    const s = M ? await M.permissionsState() : {notifications: true, fullScreen: true, battery: true};
+    return {mic, ...s};
+  },
+
+  fixMic: () => nativeCall.ensureMic(),
+  fixNotifications: () => M?.openNotificationSettings(),
+  fixFullScreen: () => M?.openFullScreenSettings(),
+  fixBattery: () => M?.openBatterySettings(),
+};

@@ -1,0 +1,10 @@
+.env
+.data/
+server/tmp/
+.direnv/
+
+# Android signing material and built apps, anywhere
+*.apk
+*.aab
+release.keystore
+keystore.env

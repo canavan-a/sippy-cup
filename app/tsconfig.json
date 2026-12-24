@@ -1,0 +1,12 @@
+{
+  "extends": "@react-native/typescript-config/tsconfig.json",
+  "compilerOptions": {
+    "lib": ["ES2021", "DOM"],
+    // The RN preset pins "es2015" for Metro; tsc wants esnext to accept
+    // dynamic import().
+    "module": "esnext",
+    // The preset expects jest's types; there are no app tests yet.
+    "types": ["react-native"]
+  },
+  "exclude": ["node_modules", "android", "dist", "vite.config.ts"]
+}

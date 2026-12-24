@@ -1,0 +1,44 @@
+{
+  "name": "sippycup-app",
+  "version": "0.0.1",
+  "private": true,
+  "scripts": {
+    "android": "react-native run-android --mode sideloadDebug --main-activity .MainActivity",
+    "start": "react-native start",
+    "web": "vite",
+    "build:web": "vite build",
+    "typecheck": "tsc --noEmit",
+    "release": "../release/release.sh"
+  },
+  "dependencies": {
+    "@react-native-async-storage/async-storage": "1.24.0",
+    "lucide-react-native": "1.47.0",
+    "react": "19.1.4",
+    "react-dom": "19.1.4",
+    "react-native": "0.81.6",
+    "react-native-image-picker": "8.3.0",
+    "react-native-keychain": "8.2.0",
+    "react-native-safe-area-context": "5.9.1",
+    "react-native-svg": "15.15.5",
+    "react-native-web": "0.21.2",
+    "react-native-webrtc": "155.0.2"
+  },
+  "devDependencies": {
+    "@babel/core": "^7.20.0",
+    "@babel/preset-env": "^7.20.0",
+    "@babel/runtime": "^7.20.0",
+    "@react-native-community/cli": "20.0.2",
+    "@react-native-community/cli-platform-android": "20.0.2",
+    "@react-native/babel-preset": "0.81.6",
+    "@react-native/metro-config": "0.81.6",
+    "@react-native/typescript-config": "0.81.6",
+    "@types/react": "19.1.17",
+    "@types/react-dom": "19.1.9",
+    "@vitejs/plugin-react": "^4.3.1",
+    "typescript": "5.8.3",
+    "vite": "^5.4.8"
+  },
+  "engines": {
+    "node": ">=18"
+  }
+}

@@ -1,0 +1,686 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>sippy · design options</title>
+<style>
+  :root { --bg:#0d1117; --surface:#161b22; --alt:#21262d; --border:#30363d; --text:#e6edf3; --muted:#8b949e; --primary:#2f81f7; --ptext:#fff; }
+  * { box-sizing: border-box; }
+  body { margin:0; font: 14px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; background:var(--bg); color:var(--text); transition: background .2s, color .2s; }
+  main { max-width: 1180px; margin: 0 auto; padding: 28px 20px 60px; }
+  h1 { font-size: 22px; margin: 0 0 4px; }
+  h2 { font-size: 15px; margin: 34px 0 4px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); }
+  p.lede { color: var(--muted); margin: 0 0 12px; max-width: 760px; }
+  .grid { display:grid; gap:14px; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); }
+  .card { background: var(--surface); border: 1px solid var(--border); border-radius: 14px; padding: 14px; cursor: pointer; transition: border-color .15s, transform .15s; }
+  .card:hover { transform: translateY(-2px); }
+  .card.on { border-color: var(--primary); box-shadow: 0 0 0 2px var(--primary) inset; }
+  .card .name { font-weight: 700; margin-top: 10px; }
+  .card .note { color: var(--muted); font-size: 12px; }
+  .logoBox { height: 150px; display:flex; align-items:center; justify-content:center; background: var(--bg); border-radius: 10px; }
+  .icons { display:flex; gap:10px; margin-top:10px; align-items:center; }
+  .appicon { border-radius: 22%; display:flex; align-items:center; justify-content:center; overflow:hidden; }
+  .swatches { display:flex; height: 26px; border-radius: 8px; overflow:hidden; margin-top: 8px; }
+  .swatches div { flex:1; }
+  .row2 { display:flex; gap: 28px; flex-wrap: wrap; align-items:flex-start; margin-top: 14px; }
+  /* phone mockup */
+  .phone { width: 340px; height: 680px; border-radius: 34px; border: 8px solid #000; overflow:hidden; position:relative; display:flex; flex-direction:column; box-shadow: 0 12px 40px rgba(0,0,0,.35); }
+  .ph-head { display:flex; align-items:center; gap:10px; padding: 12px; border-bottom: 1px solid; position:relative; }
+  .ph-lines { display:flex; gap:6px; padding: 10px 12px 8px; overflow-x:auto; border-bottom: 1px solid; }
+  .chip { display:flex; align-items:center; gap:6px; padding: 6px 10px; border-radius: 999px; font-size: 12px; font-weight: 700; white-space: nowrap; border:1px solid transparent; }
+  .dot { width:7px; height:7px; border-radius:50%; }
+  .cnt { font-size: 10px; min-width: 16px; height: 16px; border-radius: 8px; padding: 0 4px; display:flex; align-items:center; justify-content:center; }
+  .seg { display:flex; margin: 10px 12px 4px; border-radius: 10px; padding: 3px; gap: 3px; }
+  .seg div { flex:1; text-align:center; padding: 6px; border-radius: 8px; font-size: 12px; font-weight: 700; }
+  .ph-row { display:flex; align-items:center; gap:12px; padding: 11px 14px; border-bottom: 1px solid; border-left: 4px solid; }
+  .av { width:42px; height:42px; border-radius:50%; display:flex; align-items:center; justify-content:center; color:#fff; font-weight:700; font-size: 15px; flex: none; }
+  .rb { flex:1; min-width:0; }
+  .rt { display:flex; align-items: baseline; gap: 6px; }
+  .rt b { flex:1; font-size: 14px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .rt span { font-size: 11px; }
+  .pv { font-size: 12px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; margin-top: 2px; display:flex; gap:6px; align-items:center; }
+  .pv .t { flex:1; overflow:hidden; text-overflow:ellipsis; }
+  .fab { position:absolute; right: 18px; bottom: 22px; width: 54px; height:54px; border-radius: 50%; display:flex; align-items:center; justify-content:center; font-size: 28px; box-shadow: 0 3px 8px rgba(0,0,0,.3); }
+  .fab2 { right: 82px; width: 44px; height: 44px; bottom: 27px; font-size: 18px; }
+  /* chat mock */
+  .bub { max-width: 76%; padding: 8px 12px; border-radius: 16px; font-size: 13px; margin: 3px 12px; }
+  .bub.me { align-self: flex-end; border-bottom-right-radius: 4px; }
+  .bub.them { align-self: flex-start; border-bottom-left-radius: 4px; }
+  .composer { display:flex; gap: 8px; padding: 10px; border-top: 1px solid; align-items:center; }
+  .composer .in { flex:1; border-radius: 20px; padding: 9px 14px; font-size: 13px; border: 1px solid; }
+  .composer .send { width: 36px; height: 36px; border-radius: 50%; display:flex; align-items:center; justify-content:center; }
+  .from { font-size: 11px; text-align:center; padding: 6px; }
+  .ring { flex:1; display:flex; flex-direction:column; align-items:center; justify-content:center; gap: 10px; }
+  .ringbtns { display:flex; gap: 60px; margin-top: 60px; }
+  .ringbtns div { width: 64px; height: 64px; border-radius: 50%; display:flex; align-items:center; justify-content:center; font-size: 24px; color: #fff; }
+  .pick { position: sticky; top: 0; z-index: 3; background: var(--bg); padding: 10px 0; border-bottom: 1px solid var(--border); display:flex; gap: 18px; align-items:center; flex-wrap:wrap; font-size: 13px; }
+  .pick b { color: var(--primary); }
+  svg { display:block; }
+  .texbar { display:flex; gap:8px; align-items:center; margin: 6px 0 14px; font-size:13px; color: var(--muted); }
+  .texbar button { background: var(--surface); color: var(--text); border: 1px solid var(--border); border-radius: 999px; padding: 5px 12px; font: inherit; cursor: pointer; }
+  .texbar button.on { background: var(--primary); color: var(--ptext); border-color: var(--primary); }
+  .texbar b { color: var(--primary); }
+  .texgroup { grid-column: 1 / -1; margin: 14px 0 0; font-size: 13px; color: var(--text); }
+  .texgrid { grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); }
+  .mini { height: 430px; border-radius: 22px; border: 6px solid #000; overflow: hidden; display:flex; flex-direction:column; }
+  .mini-head { display:flex; align-items:center; gap:8px; padding: 10px 10px 8px; }
+  .mini-row { display:flex; align-items:center; gap:10px; padding: 9px 12px; }
+  .mini-av { width:34px; height:34px; border-radius:50%; display:flex; align-items:center; justify-content:center; flex:none; }
+  .mini-bub { max-width: 74%; padding: 6px 10px; border-radius: 14px; font-size: 12px; margin: 3px 10px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>sippy · design options</h1>
+  <p class="lede">Pixel art, like the rest of the super apps. Click a logo and a theme: the phone mockups below use your picks, which also shows the new super-chat-style layout and the number switcher. Every logo is drawn in the selected theme's colors.</p>
+  <div class="pick">Logo: <b id="pickLogo"></b> · Theme: <b id="pickTheme"></b></div>
+
+  <h2>Background texture</h2>
+  <p class="lede">Picked: wordmark + grape juice. Now a subtle texture behind the lists and conversations. Each is a small repeating tile drawn in the theme's own colors, so it works the same on the web and on Android. Click one to choose it; the switch sets how strong it is.</p>
+  <div class="texbar">Strength:
+    <button data-strength="faint">Faint</button><button data-strength="subtle">Subtle</button><button data-strength="visible">Visible</button>
+    <span style="margin-left:auto">Chosen: <b id="pickTex"></b></span></div>
+  <div class="grid texgrid" id="textures"></div>
+
+  <h2>Logos</h2>
+  <div class="grid" id="logos"></div>
+
+  <h2>Themes</h2>
+  <p class="lede">The first five are super-chat's own palettes, so the apps match. The last four are new, made for sippy-cup.</p>
+  <div class="grid" id="themes"></div>
+
+  <h2>The app in that theme</h2>
+  <p class="lede">The layout follows super chat: one header (logo, gear), rows with an avatar and a colored left edge, and a floating + button (new text, or the keypad). The chips under the header switch numbers. Each chip shows that line's status dot and its unread count, and "All" merges every number.</p>
+  <div class="row2" id="mocks"></div>
+</main>
+
+<script>
+// ---------- themes ----------
+const THEMES = {
+  dark:  {label:'Dark',  bg:'#0d1117', surface:'#161b22', alt:'#21262d', border:'#30363d', text:'#e6edf3', muted:'#8b949e', primary:'#2f81f7', ptext:'#ffffff', success:'#3fb950', danger:'#f85149'},
+  light: {label:'Light', bg:'#ffffff', surface:'#f6f8fa', alt:'#f0f0f0', border:'#e5e5e5', text:'#1b1f24', muted:'#57606a', primary:'#0969da', ptext:'#ffffff', success:'#1a7f37', danger:'#cf222e'},
+  slate: {label:'Slate', bg:'#1e2530', surface:'#262e3b', alt:'#2f3947', border:'#3c4757', text:'#dde3ea', muted:'#93a0b3', primary:'#5aa9e6', ptext:'#0d1117', success:'#6fcf97', danger:'#ef6a6a'},
+  sepia: {label:'Sepia', bg:'#f4ecd8', surface:'#ece0c6', alt:'#e5d7b8', border:'#d8c6a0', text:'#3b2f1e', muted:'#7a6a4d', primary:'#a0651b', ptext:'#fdf6e7', success:'#4e7c3a', danger:'#a13c2c'},
+  ember: {label:'Ember', bg:'#050403', surface:'#0c0908', alt:'#150f0d', border:'#241815', text:'#e8d9d0', muted:'#8a6c5f', primary:'#8a3620', ptext:'#f1e2d9', success:'#4f9e70', danger:'#c93a3a'},
+  // new for sippy-cup
+  grape: {label:'Grape juice', isNew:true, bg:'#140f1f', surface:'#1c1530', alt:'#271d40', border:'#352a52', text:'#ece4ff', muted:'#9a8cc0', primary:'#a970ff', ptext:'#140f1f', success:'#5fd39a', danger:'#ff6b8b'},
+  citrus:{label:'Citrus', isNew:true, bg:'#10100c', surface:'#191812', alt:'#23211a', border:'#353222', text:'#f3efdc', muted:'#a39d7c', primary:'#ffb020', ptext:'#1a1405', success:'#8fd14f', danger:'#ff5a4f'},
+  mint:  {label:'Mint', isNew:true, bg:'#f3fbf8', surface:'#e6f5ef', alt:'#d8efe6', border:'#c3e3d6', text:'#12302a', muted:'#527a6f', primary:'#0f9d7a', ptext:'#ffffff', success:'#1f8f4a', danger:'#c8364a'},
+  bubblegum:{label:'Bubblegum', isNew:true, bg:'#fff5f9', surface:'#ffe9f2', alt:'#ffdcea', border:'#f7c6da', text:'#3a1426', muted:'#8d5470', primary:'#e8428c', ptext:'#ffffff', success:'#2e9b62', danger:'#c62f3a'},
+};
+
+// ---------- color helpers (same idea as super-chat's logoTheme.ts) ----------
+const hex = h => { const v = parseInt(h.slice(1),16); return [(v>>16)&255,(v>>8)&255,v&255]; };
+const toHex = c => '#'+c.map(n=>Math.max(0,Math.min(255,Math.round(n))).toString(16).padStart(2,'0')).join('');
+const lerp = (a,b,t) => a.map((x,i)=>x+(b[i]-x)*t);
+const lum = c => .2126*c[0]+.7152*c[1]+.0722*c[2];
+const isLight = t => lum(hex(t.bg)) > 128;
+function tones(t) {
+  const bg=hex(t.bg), muted=hex(t.muted), text=hex(t.text), p=hex(t.primary);
+  const acc = isLight(t) ? p : lerp(p,[255,255,255],.25);
+  const body = isLight(t) ? lerp(muted,bg,.45) : lerp(hex(t.border),muted,.45);
+  const outline = isLight(t) ? lerp(text,muted,.35) : lerp(hex(t.border),bg,.2);
+  return {
+    o: toHex(outline),                 // outline / shadow
+    b: toHex(body),                    // cup body
+    s: toHex(lerp(body,text,.55)),     // shine
+    w: toHex(text),                    // brightest
+    a: toHex(acc),                     // accent (lid, spout, waves)
+    A: toHex(lerp(acc, isLight(t)?[0,0,0]:[255,255,255], .3)), // accent highlight
+    j: toHex(lerp(acc, body, .35)),    // juice
+    m: toHex(muted),
+  };
+}
+
+// ---------- pixel art ----------
+// Each char is one pixel; '.' is empty. Tones: o outline, b body, s shine,
+// w bright, a accent, A accent highlight, j juice, m muted.
+const ART = {
+  sippy: {
+    label: 'Sippy', note: 'The cup itself: spout lid, two handles, juice inside.',
+    rows: [
+      '.......aAa........',
+      '......aAAaa.......',
+      '......aaaaa.......',
+      '...aaaaaaaaaaaa...',
+      '..aAAAAAAAAAAAaa..',
+      '..aaaaaaaaaaaaaa..',
+      '...obbbbbbbbbbo...',
+      '.mm.bsbbbbbbbb.mm.',
+      'm..mbsbbbbbbbbm..m',
+      'm..mbsjjjjjjjbm..m',
+      '.mm.bjjjjjjjjj.mm.',
+      '....bjjjjjjjjb....',
+      '....ojjjjjjjjo....',
+      '.....oooooooo.....',
+    ],
+  },
+  ringing: {
+    label: 'Ringing cup', note: 'The cup with call waves coming off the spout.',
+    rows: [
+      '.......aAa......a.....',
+      '......aAAaa...a..a....',
+      '......aaaaa....a..a...',
+      '...aaaaaaaaaaaa.a..a..',
+      '..aAAAAAAAAAAAaa.a..a.',
+      '..aaaaaaaaaaaaaa..a.a.',
+      '...obbbbbbbbbbo.......',
+      '.mm.bsbbbbbbbb.mm.....',
+      'm..mbsbbbbbbbbm..m....',
+      'm..mbsjjjjjjjbm..m....',
+      '.mm.bjjjjjjjjj.mm.....',
+      '....bjjjjjjjjb........',
+      '....ojjjjjjjjo........',
+      '.....oooooooo.........',
+    ],
+  },
+  tincan: {
+    label: 'Cup phone', note: 'Two sippy cups on a string, the old tin-can telephone. Calls and texts, server to app.',
+    rows: [
+      '...aAa....................aAa...',
+      '..aAAaa..................aaAAa..',
+      'aaaaaaaa................aaaaaaaa',
+      'obbbbbbo................obbbbbbo',
+      'bsbbbbbbA..............Abbbbbsbb',
+      'bsjjjjjbbAA..........AAbbjjjjjsb',
+      'bjjjjjjb..AAA......AAA..bjjjjjjb',
+      'ojjjjjjo.....AAAAAA.....ojjjjjjo',
+      '.oooooo..................oooooo.',
+    ],
+  },
+  bubble: {
+    label: 'Chat cup', note: 'A speech bubble with a little cup inside, for texts and calls in one app.',
+    rows: [
+      '..aaaaaaaaaaaaaaaa..',
+      '.aAAAAAAAAAAAAAAAAa.',
+      'aAAAAAAAAAAAAwwwAAAa',
+      'aAAAAAAAAAAAAwAAAAAa',
+      'aAAAAAAAAAAAwAAAAAAa',
+      'aAAAAAwwwwwwwwwAAAAa',
+      'aAAAAAwwwwwwwwwAAAAa',
+      'aAAAAAwwwwwwwwwAAAAa',
+      'aAAAAAAwwwwwwwAAAAAa',
+      'aAAAAAAwwwwwwwAAAAAa',
+      '.aAAAAAAAAAAAAAAAAa.',
+      '..aaaaAAaaaaaaaaaa..',
+      '.....aAa............',
+      '....aa..............',
+      '...a................',
+    ],
+  },
+  straw: {
+    label: 'Straw cup', note: 'Simpler and rounder: a cup with a bent straw. Reads well at icon size.',
+    rows: [
+      '..........aaaa',
+      '..........a...',
+      '.........aA...',
+      '........aA....',
+      '...oooooAooo..',
+      '..obbbbbAbbbo.',
+      '..obsbbbAbbbo.',
+      '..obsjjjAjjbo.',
+      '..objjjjjjjbo.',
+      '...ojjjjjjjo..',
+      '...ojjjjjjjo..',
+      '....ooooooo...',
+    ],
+  },
+};
+
+// A tiny 3x5 pixel font for the wordmark.
+const FONT = {
+  s:['.aa','a..','.a.','..a','aa.'], i:['a','.','a','a','a'], p:['aa.','a.a','aa.','a..','a..'],
+  y:['a.a','a.a','.a.','.a.','a..'], c:['.aa','a..','a..','a..','.aa'], u:['a.a','a.a','a.a','a.a','.aa'],
+  '-':['...','...','aaa','...','...'], ' ':['.','.','.','.','.'],
+};
+function wordRows(text) {
+  const rows=['','','','',''];
+  [...text].forEach((ch,i)=>{ const g=FONT[ch]; for(let r=0;r<5;r++) rows[r]+= (i?'.':'')+g[r]; });
+  return rows;
+}
+ART.wordmark = {
+  label: 'Wordmark', note: '"sippy" in pixel letters, with the straw cup beside it, like super chat\'s header.',
+  rows: (() => {
+    const cup = ART.straw.rows; const w = wordRows('sippy').map(r=>r.replace(/a/g,'w'));
+    const out=[]; const pad = 4;
+    for (let r=0;r<cup.length;r++) {
+      const wr = r-pad >=0 && r-pad<5 ? w[r-pad] : '.'.repeat(w[0].length);
+      out.push(cup[r]+'..'+wr);
+    }
+    return out;
+  })(),
+};
+
+function svgFor(art, theme, px, bg) {
+  const T = tones(theme); const rows = art.rows; const W = Math.max(...rows.map(r=>r.length)); const H = rows.length;
+  const pw = 3, ph = 3; // square pixels
+  let rects = '';
+  rows.forEach((row,y)=>[...row].forEach((ch,x)=>{ if(ch!=='.'&&T[ch]) rects += `<rect x="${x*pw}" y="${y*ph}" width="${pw+.3}" height="${ph+.3}" fill="${T[ch]}"/>`; }));
+  const vw = W*pw, vh = H*ph;
+  const w = px, h = px*vh/vw;
+  return `<svg width="${w}" height="${h}" viewBox="0 0 ${vw} ${vh}" shape-rendering="crispEdges">${bg?`<rect width="${vw}" height="${vh}" fill="${bg}"/>`:''}${rects}</svg>`;
+}
+function iconFor(art, theme, size) {
+  // App icon: the art centered on the theme's surface, 62% of the tile.
+  const box = document.createElement('div');
+  box.className='appicon'; box.style.width=box.style.height=size+'px'; box.style.background=theme.surface; box.style.border='1px solid '+theme.border;
+  const inner = Math.round(size*0.66);
+  box.innerHTML = svgFor(art, theme, inner);
+  return box.outerHTML;
+}
+
+// ---------- state ----------
+const qs = new URLSearchParams(location.search);
+let logo = qs.get('logo') && ART[qs.get('logo')] ? qs.get('logo') : 'sippy';
+let themeName = qs.get('theme') && THEMES[qs.get('theme')] ? qs.get('theme') : 'grape';
+if (!qs.get('logo')) logo = 'wordmark';
+let tex = qs.get('tex') || 'none';
+let strength = qs.get('strength') || 'subtle';
+
+function applyPageTheme(t) {
+  const r = document.documentElement.style;
+  r.setProperty('--bg', t.bg); r.setProperty('--surface', t.surface); r.setProperty('--alt', t.alt); r.setProperty('--border', t.border);
+  r.setProperty('--text', t.text); r.setProperty('--muted', t.muted); r.setProperty('--primary', t.primary); r.setProperty('--ptext', t.ptext);
+}
+
+function render() {
+  const t = THEMES[themeName];
+  applyPageTheme(t);
+  history.replaceState(null,'',`?logo=${logo}&theme=${themeName}&tex=${tex}&strength=${strength}`);
+  renderTextures(t);
+  document.getElementById('pickLogo').textContent = ART[logo].label;
+  document.getElementById('pickTheme').textContent = t.label;
+
+  document.getElementById('logos').innerHTML = Object.entries(ART).map(([k,a]) => {
+    const big = svgFor(a, t, k==='wordmark'||k==='tincan' ? 180 : (k==='ringing'?130:110));
+    return `<div class="card ${k===logo?'on':''}" data-logo="${k}">
+      <div class="logoBox">${big}</div>
+      <div class="icons">${iconFor(a,t,56)}${iconFor(a,t,36)}${iconFor(a,t,22)}</div>
+      <div class="name">${a.label}</div><div class="note">${a.note}</div></div>`;
+  }).join('');
+
+  document.getElementById('themes').innerHTML = Object.entries(THEMES).map(([k,th]) => `
+    <div class="card ${k===themeName?'on':''}" data-theme="${k}" style="background:${th.bg};border-color:${k===themeName?th.primary:th.border};color:${th.text}">
+      <div style="display:flex;align-items:center;gap:10px">${iconFor(ART[logo],th,40)}<div><div style="font-weight:800">${th.label}</div><div style="font-size:12px;color:${th.muted}">${th.isNew?'new':'from super-chat'}</div></div></div>
+      <div class="swatches">${['bg','surface','alt','border','muted','text','primary','success','danger'].map(c=>`<div style="background:${th[c]}" title="${c} ${th[c]}"></div>`).join('')}</div>
+    </div>`).join('');
+
+  document.getElementById('mocks').innerHTML = listMock(t) + chatMock(t) + ringMock(t);
+
+  document.querySelectorAll('[data-logo]').forEach(el=>el.onclick=()=>{logo=el.dataset.logo;render();});
+  document.querySelectorAll('[data-theme]').forEach(el=>el.onclick=()=>{themeName=el.dataset.theme;render();});
+}
+
+const LINES = [
+  {name:'All', all:true, unread:3},
+  {name:'Personal', num:'(518) 595-3475', color:'#2f81f7', status:'ok', unread:2},
+  {name:'Work', num:'(518) 555-0142', color:'#e3a008', status:'ok', unread:1},
+  {name:'Side gig', num:'(838) 555-0199', color:'#c05bd6', status:'down', unread:0},
+];
+const THREADS = [
+  {who:'Mom', n:'(518) 555-0123', msg:'are you coming sunday?', time:'2m', unread:2, line:1},
+  {who:'(518) 555-0177', n:'', msg:'Your table is ready 🍽', time:'14m', unread:1, line:2},
+  {who:'Dana', n:'(518) 555-0110', msg:'You: sent the pics', time:'1h', unread:0, line:1},
+  {who:'(212) 555-0190', n:'', msg:'Missed call', time:'3h', unread:0, line:2, missed:true},
+  {who:'Alex', n:'(838) 555-0101', msg:'Picture', time:'1d', unread:0, line:3},
+  {who:'(518) 555-0164', n:'', msg:'ok thanks!', time:'2d', unread:0, line:1},
+];
+const hue = s => { let h=0; for (const c of s) h=(h*31+c.charCodeAt(0))%360; return `hsl(${h},45%,45%)`; };
+
+function header(t, title, sub, back) {
+  return `<div class="ph-head" style="border-color:${t.border};background:${t.bg}">
+    ${back?`<span style="font-size:20px;color:${t.text}">‹</span>`:''}
+    ${title ? `<div style="flex:1"><div style="font-weight:700;color:${t.text}">${title}</div>${sub?`<div style="font-size:11px;color:${t.muted}">${sub}</div>`:''}</div>`
+            : `<div style="flex:1">${svgFor(ART[logo==='wordmark'?'wordmark':'wordmark'], t, 150)}</div>`}
+    <span style="font-size:18px;color:${t.text}">${title?'📞':'⚙'}</span></div>`;
+}
+
+function listMock(t) {
+  const chips = LINES.map((l,i)=>{
+    const on = i===0;
+    return `<div class="chip" style="background:${on?t.primary:t.surface};color:${on?t.ptext:t.text};border-color:${on?t.primary:t.border}">
+      ${l.all?'':`<span class="dot" style="background:${l.status==='ok'?t.success:t.danger}"></span>`}${l.name}
+      ${l.unread?`<span class="cnt" style="background:${on?t.ptext:t.primary};color:${on?t.primary:t.ptext}">${l.unread}</span>`:''}</div>`;
+  }).join('');
+  const rows = THREADS.map(th=>{
+    const l = LINES[th.line]; const un = th.unread>0;
+    return `<div class="ph-row" style="border-bottom-color:${t.border};border-left-color:${l.color};background:${un?t.surface:'transparent'}">
+      <div class="av" style="background:${hue(th.who)}">${/[A-Za-z]/.test(th.who[0])?th.who[0]:'#'}</div>
+      <div class="rb"><div class="rt"><b style="color:${th.missed?t.danger:t.text};font-weight:${un?800:500}">${th.who}</b><span style="color:${un?t.primary:t.muted};font-weight:${un?700:400}">${th.time}</span></div>
+      <div class="pv" style="color:${un?t.text:t.muted};font-weight:${un?600:400}"><span class="t">${l.name} · ${th.msg}</span>${un?`<span class="cnt" style="background:${t.primary};color:${t.ptext}">${th.unread}</span>`:''}</div></div></div>`;
+  }).join('');
+  return `<div><div class="phone" style="background:${t.bg};border-color:#000">
+    ${header(t)}
+    <div class="ph-lines" style="border-color:${t.border}">${chips}</div>
+    <div class="seg" style="background:${t.surface}"><div style="background:${t.alt};color:${t.text}">Texts</div><div style="color:${t.muted}">Calls</div></div>
+    <div style="flex:1;overflow:hidden">${rows}</div>
+    <div class="fab fab2" style="background:${t.surfaceAlt||t.alt};color:${t.text};border:1px solid ${t.border}">⌨</div>
+    <div class="fab" style="background:${t.primary};color:${t.ptext}">+</div>
+  </div><p class="note" style="color:${t.muted};text-align:center;font-size:12px">Home: every conversation, filtered by the number chips</p></div>`;
+}
+
+function chatMock(t) {
+  const b = (me, s) => `<div class="bub ${me?'me':'them'}" style="background:${me?t.primary:t.alt};color:${me?t.ptext:t.text}">${s}</div>`;
+  return `<div><div class="phone" style="background:${t.bg}">
+    ${header(t,'Mom','(518) 555-0123 · on Personal',true)}
+    <div class="from" style="color:${t.muted}">Texting from <b style="color:${t.text}">Personal (518) 595-3475</b> ▾</div>
+    <div style="flex:1;display:flex;flex-direction:column;justify-content:flex-end;padding-bottom:8px">
+      ${b(false,'hey! are you coming sunday?')}${b(true,'yes! bringing dessert')}${b(false,'perfect 🎉')}${b(false,'are you coming sunday?')}
+    </div>
+    <div class="composer" style="border-color:${t.border}"><span style="color:${t.muted};font-size:20px">＋</span>
+      <div class="in" style="border-color:${t.border};color:${t.muted};background:${t.surface}">Text message</div>
+      <div class="send" style="background:${t.primary};color:${t.ptext}">➤</div></div>
+  </div><p class="note" style="color:${t.muted};text-align:center;font-size:12px">A conversation stays on the number it started on</p></div>`;
+}
+
+function ringMock(t) {
+  return `<div><div class="phone" style="background:${t.bg}">
+    <div class="ring">
+      ${iconFor(ART[logo], t, 64)}
+      <div style="color:${t.muted};font-size:13px;margin-top:18px">Incoming call to <b style="color:${t.text}">Work</b></div>
+      <div style="font-size:30px;font-weight:300;color:${t.text}">(212) 555-0190</div>
+      
+      <div class="ringbtns"><div style="background:${t.danger}">✕</div><div style="background:${t.success}">✆</div></div>
+    </div>
+  </div><p class="note" style="color:${t.muted};text-align:center;font-size:12px">Ringing says which number was called</p></div>`;
+}
+
+// ---------- background textures ----------
+// Each is an SVG tile (size, then shapes in color c at opacity a); the app
+// would draw the same tile with react-native-svg's <Pattern>.
+const STRENGTH = {faint: 0.035, subtle: 0.06, visible: 0.1};
+const TEXTURES = {
+  none: {label: 'Plain', note: 'What you have now', tile: null},
+  dots: {label: 'Dot grid', note: 'A dot every 16px, like graph paper', size: 16,
+    tile: (c, a) => `<circle cx="8" cy="8" r="1" fill="${c}" fill-opacity="${a * 2.2}"/>`},
+  pixels: {label: 'Pixel grid', note: 'Faint squares, matching the pixel logo', size: 12,
+    tile: (c, a) => `<path d="M0 .5H12M.5 0V12" stroke="${c}" stroke-opacity="${a}" stroke-width="1"/>`},
+  dither: {label: 'Dither', note: 'A sparse pixel checker, old-screen feel', size: 8,
+    tile: (c, a) => `<rect x="0" y="0" width="2" height="2" fill="${c}" fill-opacity="${a * 1.4}"/><rect x="4" y="4" width="2" height="2" fill="${c}" fill-opacity="${a * 1.4}"/>`},
+  stripes: {label: 'Pinstripe', note: 'Fine diagonal lines', size: 10,
+    tile: (c, a) => `<path d="M-2 12L12 -2M-2 22L22 -2" stroke="${c}" stroke-opacity="${a}" stroke-width="1"/>`},
+  waves: {label: 'Sound waves', note: 'Little ))) signals: it is a phone app', size: 46,
+    tile: (c, a) => `<g fill="none" stroke="${c}" stroke-opacity="${a * 1.3}" stroke-width="1.3" stroke-linecap="round"><path d="M8 8q3 4 0 8M12 6q5 6 0 12"/><path d="M31 31q3 4 0 8M35 29q5 6 0 12"/></g>`},
+  bubbles: {label: 'Bubbles', note: 'Scattered rings, like soda fizz', size: 64,
+    tile: (c, a) => `<g fill="none" stroke="${c}" stroke-opacity="${a * 1.3}" stroke-width="1"><circle cx="12" cy="14" r="5"/><circle cx="44" cy="30" r="3"/><circle cx="26" cy="50" r="7"/><circle cx="56" cy="58" r="2"/></g>`},
+  cups: {label: 'Tiny cups', note: 'The logo cup, repeated very faintly', size: 40,
+    tile: (c, a) => {
+      const cup = ['....aa', '....a.', '.ooAoo', '.obAbo', '.objjo', '..ojo.'];
+      const px = (ox, oy) => cup.flatMap((r, y) => [...r].map((ch, x) => (ch === '.' ? '' : `<rect x="${ox + x * 1.5}" y="${oy + y * 1.5}" width="1.5" height="1.5"/>`))).join('');
+      return `<g fill="${c}" fill-opacity="${a * 1.5}">${px(4, 4)}${px(24, 24)}</g>`;
+    }},
+  noise: {label: 'Grain', note: 'Film grain: no pattern, just texture', size: 120,
+    tile: (c, a) => `<filter id="n" x="0" y="0"><feTurbulence type="fractalNoise" baseFrequency="1.1" numOctaves="2" stitchTiles="stitch"/><feColorMatrix values="0 0 0 0 1  0 0 0 0 1  0 0 0 0 1  0 0 0 ${a * 9} 0"/></filter><rect width="120" height="120" filter="url(#n)"/>`},
+  glow: {label: 'Top glow', note: 'A soft purple wash from the top, no pattern', glow: true},
+};
+
+// ---------- organic textures ----------
+// Seeded randomness so a tile looks the same every time; shapes near an
+// edge are drawn again on the far side so the tile repeats without seams.
+function rng(seed) {
+  return () => {
+    seed |= 0; seed = (seed + 0x6d2b79f5) | 0;
+    let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+const wrap = (size, draw) => [-size, 0, size].flatMap(dx => [-size, 0, size].map(dy => draw(dx, dy))).join('');
+const f2 = n => +n.toFixed(2);
+// Noise mapped to alpha: k scales strength, extra filter steps after.
+const noise = (id, freq, oct, alphaMul, after = '', type = 'fractalNoise') =>
+  `<filter id="${id}" x="0" y="0" width="100%" height="100%"><feTurbulence type="${type}" baseFrequency="${freq}" numOctaves="${oct}" seed="7" stitchTiles="stitch"/><feColorMatrix type="matrix" values="0 0 0 0 1  0 0 0 0 1  0 0 0 0 1  0 0 0 ${alphaMul} 0"/>${after}</filter>`;
+
+Object.assign(TEXTURES, {
+  watercolor: {group: 'organic', label: 'Watercolor', note: 'Soft mottled wash, like paint on paper', size: 360,
+    tile: (c, a) => `${noise('w', '0.006', 3, 1, `<feComponentTransfer><feFuncA type="linear" slope="${a * 2.2}" intercept="${-a * 0.7}"/></feComponentTransfer>`)}<rect width="360" height="360" fill="${c}" filter="url(#w)"/>`},
+  paper: {group: 'organic', label: 'Paper fiber', note: 'Long faint fibers, like good stationery', size: 240,
+    tile: (c, a) => `${noise('p', '0.012 0.4', 3, 1, `<feComponentTransfer><feFuncA type="linear" slope="${a * 2.6}" intercept="${-a * 1.1}"/></feComponentTransfer>`)}<rect width="240" height="240" fill="${c}" filter="url(#p)"/>`},
+  topo: {group: 'organic', label: 'Topographic', note: 'Contour lines, like a hiking map', size: 420,
+    tile: (c, a) => `${noise('t', '0.004', 2, 1, `<feComponentTransfer><feFuncA type="table" tableValues="${Array.from({length: 41}, (_, i) => (i % 4 === 0 ? (a * 2).toFixed(3) : 0)).join(' ')}"/></feComponentTransfer>`)}<rect width="420" height="420" fill="${c}" filter="url(#t)"/>`},
+  marble: {group: 'organic', label: 'Marble', note: 'Slow veins drifting across', size: 400,
+    tile: (c, a) => `${noise('m', '0.003 0.012', 4, 1, `<feComponentTransfer><feFuncA type="table" tableValues="0 0 ${(a * 1.4).toFixed(3)} 0 0 0 ${(a * 0.9).toFixed(3)} 0 0 0 0 0"/></feComponentTransfer>`, 'turbulence')}<rect width="400" height="400" fill="${c}" filter="url(#m)"/>`},
+  crackle: {group: 'organic', label: 'Crackle', note: 'Fine cracks, like old glaze or dry earth', size: 300,
+    tile: (c, a) => `${noise('k', '0.025', 2, 1, `<feComponentTransfer><feFuncA type="table" tableValues="0 ${(a * 1.6).toFixed(3)} 0 0 0 0 0 0 0 0 0 0 0 0 0 0"/></feComponentTransfer>`, 'turbulence')}<rect width="300" height="300" fill="${c}" filter="url(#k)"/>`},
+  ripples: {group: 'organic', label: 'Ripples', note: 'Rings spreading on still water', size: 320,
+    tile: (c, a) => {
+      const r = rng(3);
+      const drops = Array.from({length: 6}, () => ({x: r() * 320, y: r() * 320, n: 3 + Math.floor(r() * 3), g: 9 + r() * 8}));
+      return `<g fill="none" stroke="${c}" stroke-width="1">${drops.map(d => wrap(320, (dx, dy) => Array.from({length: d.n}, (_, i) => `<circle cx="${f2(d.x + dx)}" cy="${f2(d.y + dy)}" r="${f2((i + 1) * d.g)}" stroke-opacity="${f2(a * 1.6 * (1 - i / (d.n + 1)))}"/>`).join(''))).join('')}</g>`;
+    }},
+  terrazzo: {group: 'organic', label: 'Terrazzo', note: 'Scattered stone chips', size: 220,
+    tile: (c, a) => {
+      const r = rng(11);
+      const chips = Array.from({length: 34}, () => {
+        const x = r() * 220, y = r() * 220, s = 1.5 + r() ** 2 * 7, n = 4 + Math.floor(r() * 3), rot = r() * 6.28;
+        const pts = Array.from({length: n}, (_, i) => { const ang = rot + (i / n) * 6.28, rr = s * (0.6 + r() * 0.5); return [Math.cos(ang) * rr, Math.sin(ang) * rr]; });
+        return {x, y, pts, o: a * (0.8 + r() * 1.4), tint: r() < 0.3};
+      });
+      return chips.map(ch => wrap(220, (dx, dy) => `<polygon points="${ch.pts.map(([px, py]) => `${f2(ch.x + dx + px)},${f2(ch.y + dy + py)}`).join(' ')}" fill="${ch.tint ? '#a970ff' : c}" fill-opacity="${f2(ch.o)}"/>`)).join('');
+    }},
+  sand: {group: 'organic', label: 'Sand', note: 'Uneven specks, some bigger than others', size: 160,
+    tile: (c, a) => {
+      const r = rng(5);
+      return `<g fill="${c}">${Array.from({length: 140}, () => { const x = r() * 160, y = r() * 160, s = 0.4 + r() ** 3 * 1.4; return wrap(160, (dx, dy) => `<circle cx="${f2(x + dx)}" cy="${f2(y + dy)}" r="${f2(s)}" fill-opacity="${f2(a * (0.8 + r() * 2.2))}"/>`); }).join('')}</g>`;
+    }},
+  leaves: {group: 'organic', label: 'Leaves', note: 'A few small leaves, drifting', size: 200,
+    tile: (c, a) => {
+      const r = rng(21);
+      return `<g fill="none" stroke="${c}" stroke-width="1" stroke-linecap="round">${Array.from({length: 9}, () => {
+        const x = r() * 200, y = r() * 200, s = 5 + r() * 6, rot = r() * 360;
+        return wrap(200, (dx, dy) => `<g transform="translate(${f2(x + dx)} ${f2(y + dy)}) rotate(${f2(rot)})" stroke-opacity="${f2(a * 1.8)}"><path d="M0 ${-s}C${s * 0.8} ${-s * 0.4} ${s * 0.8} ${s * 0.4} 0 ${s}C${-s * 0.8} ${s * 0.4} ${-s * 0.8} ${-s * 0.4} 0 ${-s}Z"/><path d="M0 ${-s * 0.7}V${s * 1.4}"/></g>`);
+      }).join('')}</g>`;
+    }},
+  wind: {group: 'organic', label: 'Wind lines', note: 'Long gentle curves, like grain in wood', size: 240,
+    tile: (c, a) => {
+      const r = rng(8);
+      const lines = Array.from({length: 14}, (_, i) => {
+        const y0 = i * (240 / 14) + r() * 6, amp = 3 + r() * 7, ph = r() * 6.28;
+        const pts = Array.from({length: 25}, (_, k) => { const x = k * 10; return `${x},${f2(y0 + Math.sin(ph + (x / 240) * 6.283 * 2) * amp + Math.sin(ph * 2 + (x / 240) * 6.283) * amp * 0.5)}`; });
+        return `<polyline points="${pts.join(' ')}" stroke-opacity="${f2(a * (0.7 + r() * 0.8))}"/>`;
+      });
+      return `<g fill="none" stroke="${c}" stroke-width="1">${lines.join('')}</g>`;
+    }},
+  dunes: {group: 'organic', label: 'Dunes', note: 'Wide wavy ridges, wind-blown sand', size: 300,
+    tile: (c, a) => {
+      const r = rng(13);
+      const lines = Array.from({length: 9}, (_, i) => {
+        const y0 = i * (300 / 9) + r() * 10, amp = 6 + r() * 10, ph = r() * 6.28;
+        const pts = Array.from({length: 31}, (_, k) => { const x = k * 10; return `${x},${f2(y0 + Math.abs(Math.sin(ph + (x / 300) * 6.283 * 1.5)) * -amp)}`; });
+        return `<polyline points="${pts.join(' ')}" stroke-opacity="${f2(a * 1.4)}"/>`;
+      });
+      return `<g fill="none" stroke="${c}" stroke-width="1.2" stroke-linejoin="round">${lines.join('')}</g>`;
+    }},
+  bokeh: {group: 'organic', label: 'Bokeh', note: 'Soft out-of-focus lights', size: 360,
+    tile: (c, a) => {
+      const r = rng(17);
+      const spots = Array.from({length: 10}, () => ({x: r() * 360, y: r() * 360, s: 14 + r() * 40, tint: r() < 0.5}));
+      return `<defs><radialGradient id="bw"><stop offset="0" stop-color="${c}" stop-opacity="${f2(a * 1.6)}"/><stop offset="1" stop-color="${c}" stop-opacity="0"/></radialGradient><radialGradient id="bp"><stop offset="0" stop-color="#a970ff" stop-opacity="${f2(a * 2.4)}"/><stop offset="1" stop-color="#a970ff" stop-opacity="0"/></radialGradient></defs>${spots.map(sp => wrap(360, (dx, dy) => `<circle cx="${f2(sp.x + dx)}" cy="${f2(sp.y + dy)}" r="${f2(sp.s)}" fill="url(#${sp.tint ? 'bp' : 'bw'})"/>`)).join('')}`;
+    }},
+  fizz: {group: 'organic', label: 'Fizz', note: 'Bubbles of every size rising', size: 240,
+    tile: (c, a) => {
+      const r = rng(29);
+      return `<g fill="none" stroke="${c}" stroke-width="1">${Array.from({length: 30}, () => { const x = r() * 240, y = r() * 240, s = 1 + r() ** 2.5 * 9; return wrap(240, (dx, dy) => `<circle cx="${f2(x + dx)}" cy="${f2(y + dy)}" r="${f2(s)}" stroke-opacity="${f2(a * (1 + r()))}"/>`); }).join('')}</g>`;
+    }},
+});
+// ---------- pixel organic textures ----------
+// Organic shapes (noise, rings, random walks) snapped to a pixel grid like
+// the logo. Each is N×N cells of s px, and repeats without seams.
+function periodicNoise(seed, period) {
+  const r = rng(seed);
+  const g = Array.from({length: period * period}, () => r());
+  const at = (x, y) => g[(((y % period) + period) % period) * period + (((x % period) + period) % period)];
+  const sm = t => t * t * (3 - 2 * t);
+  return (x, y) => {
+    const x0 = Math.floor(x), y0 = Math.floor(y), fx = sm(x - x0), fy = sm(y - y0);
+    const a = at(x0, y0) + (at(x0 + 1, y0) - at(x0, y0)) * fx;
+    const b = at(x0, y0 + 1) + (at(x0 + 1, y0 + 1) - at(x0, y0 + 1)) * fx;
+    return a + (b - a) * fy;
+  };
+}
+/** N×N field of 0..1 fractal noise that wraps. */
+function field(seed, N, P = 4, oct = 3) {
+  const layers = Array.from({length: oct}, (_, o) => [periodicNoise(seed + o * 101, P << o), P << o, 0.5 ** o]);
+  const tot = layers.reduce((s, l) => s + l[2], 0);
+  return Array.from({length: N}, (_, j) => Array.from({length: N}, (_, i) => layers.reduce((s, [f, p, amp]) => s + f((i / N) * p, (j / N) * p) * amp, 0) / tot));
+}
+/** Cells → SVG: one path per opacity level. cells: [[i, j, level]] */
+function cellsSvg(cells, s, c, opacityOf) {
+  const by = {};
+  for (const [i, j, l = 1] of cells) (by[l] ??= []).push(`M${i * s} ${j * s}h${s}v${s}h${-s}z`);
+  return Object.entries(by).map(([l, d]) => `<path fill="${c}" fill-opacity="${f2(opacityOf(+l))}" d="${d.join('')}"/>`).join('');
+}
+const wrapI = (v, N) => ((v % N) + N) % N;
+const BAYER = [[0, 8, 2, 10], [12, 4, 14, 6], [3, 11, 1, 9], [15, 7, 13, 5]];
+// Normalise a field to use its full 0..1 range.
+const stretch = F => { const flat = F.flat(); const lo = Math.min(...flat), hi = Math.max(...flat); return F.map(r => r.map(v => (v - lo) / (hi - lo))); };
+
+/** Little pixel sprites, scattered. */
+const SPRITES = {
+  leaf: ['..#', '.##', '##.', '#..'],
+  sparkle: ['.#.', '###', '.#.'],
+  dot: ['#'],
+  bubble: ['.##.', '#..#', '#..#', '.##.'],
+  drop: ['.#.', '###', '###', '.#.'],
+  cup: ['..##', '..#.', '####', '#.##', '.##.'],
+  wave: ['.##...', '#..##.', '.....#'],
+};
+function scatter(N, seed, count, kinds) {
+  const r = rng(seed), cells = [];
+  for (let n = 0; n < count; n++) {
+    const sp = SPRITES[kinds[Math.floor(r() * kinds.length)]], x = Math.floor(r() * N), y = Math.floor(r() * N), l = r() < 0.3 ? 2 : 1;
+    sp.forEach((row, dy) => [...row].forEach((ch, dx) => ch === '#' && cells.push([wrapI(x + dx, N), wrapI(y + dy, N), l])));
+  }
+  return cells;
+}
+
+const PIX = {};
+const pix = (key, label, note, s, N, build) => (PIX[key] = {group: 'pixel', label, note, size: s * N, tile: (c, a) => cellsSvg(...build(c, a))});
+
+pix('pdither', 'Dithered clouds', 'Drifting clouds made of ordered-dither pixels', 3, 64, (c, a) => {
+  const F = stretch(field(41, 64, 3, 3)), cells = [];
+  F.forEach((row, j) => row.forEach((v, i) => { if ((v - 0.45) * 2.2 * 16 > BAYER[j % 4][i % 4]) cells.push([i, j]); }));
+  return [cells, 3, c, () => a * 1.6];
+});
+pix('ptopo', 'Pixel contours', 'A map’s contour lines, drawn in pixels', 3, 96, (c, a) => {
+  const F = stretch(field(9, 96, 3, 3)), band = v => Math.floor(v * 9), cells = [];
+  F.forEach((row, j) => row.forEach((v, i) => { if (band(v) !== band(F[j][wrapI(i + 1, 96)]) || band(v) !== band(F[wrapI(j + 1, 96)][i])) cells.push([i, j]); }));
+  return [cells, 3, c, () => a * 1.7];
+});
+pix('pislands', 'Islands', 'Pixel coastlines with dotted water', 3, 96, (c, a) => {
+  const F = stretch(field(77, 96, 3, 3)), t = 0.52, cells = [];
+  F.forEach((row, j) => row.forEach((v, i) => {
+    const land = v > t;
+    const edge = land && [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([dx, dy]) => F[wrapI(j + dy, 96)][wrapI(i + dx, 96)] <= t);
+    if (edge) cells.push([i, j, 2]);
+    else if (!land && v < 0.35 && i % 6 === 0 && j % 6 === (Math.floor(i / 6) % 2) * 3) cells.push([i, j, 1]);
+  }));
+  return [cells, 3, c, l => (l === 2 ? a * 1.8 : a * 1.3)];
+});
+pix('pcaves', 'Moss', 'Cave-like blobs grown cell by cell, outlined', 4, 56, (c, a) => {
+  const N = 56, r = rng(5);
+  let g = Array.from({length: N}, () => Array.from({length: N}, () => r() < 0.45));
+  for (let k = 0; k < 5; k++) g = g.map((row, j) => row.map((_, i) => { let n = 0; for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) if ((dx || dy) && g[wrapI(j + dy, N)][wrapI(i + dx, N)]) n++; return n >= 5 || (n === 4 && g[j][i]); }));
+  const cells = [];
+  g.forEach((row, j) => row.forEach((on, i) => { if (on && [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([dx, dy]) => !g[wrapI(j + dy, N)][wrapI(i + dx, N)])) cells.push([i, j, 2]); else if (on && (i + j) % 4 === 0 && j % 2 === 0) cells.push([i, j, 1]); }));
+  return [cells, 4, c, l => (l === 2 ? a * 1.6 : a * 1.1)];
+});
+pix('pripples', 'Pixel ripples', 'Rings on water, stepped like old games', 3, 96, (c, a) => {
+  const N = 96, r = rng(13), drops = Array.from({length: 5}, () => ({x: r() * N, y: r() * N, n: 3 + Math.floor(r() * 2), g: 4 + r() * 3})), cells = [];
+  for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) for (const d of drops) {
+    const dx = Math.min(Math.abs(i - d.x), N - Math.abs(i - d.x)), dy = Math.min(Math.abs(j - d.y), N - Math.abs(j - d.y)), dist = Math.hypot(dx, dy), k = Math.round(dist / d.g);
+    if (k >= 1 && k <= d.n && Math.abs(dist - k * d.g) < 0.5) { cells.push([i, j, k === 1 ? 2 : 1]); break; }
+  }
+  return [cells, 3, c, l => (l === 2 ? a * 1.9 : a * 1.3)];
+});
+pix('pwater', '8-bit water', 'Little wave sprites, staggered', 3, 60, (c, a) => {
+  const cells = [], r = rng(3);
+  for (let row = 0; row < 10; row++) for (let col = 0; col < 5; col++) {
+    if (r() < 0.35) continue;
+    const x = col * 12 + (row % 2) * 6, y = row * 6;
+    SPRITES.wave.forEach((ln, dy) => [...ln].forEach((ch, dx) => ch === '#' && cells.push([wrapI(x + dx, 60), wrapI(y + dy, 60)])));
+  }
+  return [cells, 3, c, () => a * 1.6];
+});
+pix('psprites', 'Garden', 'Tiny pixel leaves, sparkles and drops', 3, 64, (c, a) => [scatter(64, 19, 22, ['leaf', 'leaf', 'sparkle', 'dot', 'drop']), 3, c, l => (l === 2 ? a * 2.2 : a * 1.4)]);
+pix('pcups', 'Cups + bubbles', 'Pixel cups among bubbles: very sippy', 3, 72, (c, a) => [scatter(72, 23, 18, ['cup', 'bubble', 'dot', 'dot', 'sparkle']), 3, c, l => (l === 2 ? a * 2 : a * 1.3)]);
+pix('pmottle', 'Pixel wash', 'Watercolor made of big blocky pixels', 8, 40, (c, a) => {
+  const F = stretch(field(61, 40, 3, 2)), cells = [];
+  F.forEach((row, j) => row.forEach((v, i) => { const l = Math.floor(v * 4); if (l > 0) cells.push([i, j, l]); }));
+  return [cells, 8, c, l => a * 0.35 * l];
+});
+pix('pfizz', 'Pixel fizz', 'Square bubbles of a few sizes', 3, 72, (c, a) => {
+  const N = 72, r = rng(31), cells = [];
+  for (let n = 0; n < 22; n++) {
+    const x = Math.floor(r() * N), y = Math.floor(r() * N), rad = r() < 0.6 ? 1 : r() < 0.7 ? 2 : 3;
+    for (let dy = -rad - 1; dy <= rad + 1; dy++) for (let dx = -rad - 1; dx <= rad + 1; dx++) { const d = Math.hypot(dx, dy); if (Math.abs(d - rad) < 0.55) cells.push([wrapI(x + dx, N), wrapI(y + dy, N), rad === 1 ? 1 : 2]); }
+  }
+  return [cells, 3, c, l => (l === 2 ? a * 1.8 : a * 1.3)];
+});
+pix('prain', 'Pixel rain', 'Short falling streaks, uneven', 3, 64, (c, a) => {
+  const N = 64, r = rng(37), cells = [];
+  for (let n = 0; n < 40; n++) { const x = Math.floor(r() * N), y = Math.floor(r() * N), len = 2 + Math.floor(r() * 4), l = r() < 0.3 ? 2 : 1; for (let k = 0; k < len; k++) cells.push([x, wrapI(y + k, N), l]); }
+  return [cells, 3, c, l => (l === 2 ? a * 1.9 : a * 1.2)];
+});
+pix('pvines', 'Vines', 'Wandering pixel paths that branch off', 3, 80, (c, a) => {
+  const N = 80, r = rng(43), cells = [];
+  for (let v = 0; v < 6; v++) {
+    let x = Math.floor(r() * N), y = Math.floor(r() * N), dir = Math.floor(r() * 4);
+    for (let k = 0; k < 70; k++) {
+      cells.push([wrapI(x, N), wrapI(y, N), 1]);
+      if (r() < 0.25) dir = (dir + (r() < 0.5 ? 1 : 3)) % 4;
+      if (r() < 0.06) cells.push([wrapI(x + 1, N), wrapI(y - 1, N), 2], [wrapI(x + 2, N), wrapI(y - 1, N), 2], [wrapI(x + 1, N), wrapI(y - 2, N), 2]);
+      x += [1, 0, -1, 0][dir]; y += [0, 1, 0, -1][dir];
+    }
+  }
+  return [cells, 3, c, l => (l === 2 ? a * 2 : a * 1.4)];
+});
+pix('pstars', 'Sparkle field', 'Pixel sparkles, a few bright, most dim', 3, 72, (c, a) => [scatter(72, 53, 30, ['dot', 'dot', 'dot', 'sparkle']), 3, c, l => (l === 2 ? a * 2.6 : a * 1.3)]);
+
+Object.assign(TEXTURES, PIX);
+
+for (const [k, T] of Object.entries(TEXTURES)) T.group ??= k === 'none' ? 'plain' : 'geometric';
+
+function texCss(k, t, strength) {
+  const T = TEXTURES[k];
+  const a = STRENGTH[strength];
+  if (T.glow) return `radial-gradient(120% 55% at 50% -8%, ${t.primary}${Math.round(a * 4 * 255).toString(16).padStart(2, '0')}, transparent 70%)`;
+  if (!T.tile) return 'none';
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${T.size}" height="${T.size}">${T.tile(t.text, a)}</svg>`;
+  return `url('data:image/svg+xml,${encodeURIComponent(svg).replace(/'/g, '%27')}')`;
+}
+
+function miniPhone(t, k) {
+  const cupIcon = svgFor(ART.straw, t, 26);
+  const rows = [['Mom', '(212) 555-0190', 'Work', 'are you coming sunday?', '11:46', 1], ['(518) 555-0110', '', 'Side gig', 'sent the pics', '11:37'], ['Dana', '(518) 555-0177', 'Work', 'Your table is ready', '11:30'], ['(518) 555-0123', '', 'Personal', 'see you then', 'Mon']]
+    .map(([n, num, line, msg, time, un]) => `<div class="mini-row" style="${un ? `background:${t.surface}88` : ''}">
+      <div class="mini-av" style="background:${t.alt}"><span style="color:${t.muted};font-size:14px">✆</span></div>
+      <div style="flex:1;min-width:0"><div style="display:flex;gap:6px;align-items:baseline"><b style="color:${t.text};font-size:13px;font-weight:${un ? 800 : 500};white-space:nowrap">${n}</b><span style="color:${t.muted};font-size:11px;white-space:nowrap;overflow:hidden">${num}</span><span style="margin-left:auto;color:${un ? t.primary : t.muted};font-size:10px">${time}</span></div>
+      <div style="color:${un ? t.text : t.muted};font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis"><b style="color:${t.muted};font-weight:600">${line} · </b>${msg}</div></div></div>`).join('');
+  const bub = (me, s) => `<div class="mini-bub" style="align-self:${me ? 'flex-end' : 'flex-start'};background:${me ? t.primary : t.alt};color:${me ? t.ptext : t.text}">${s}</div>`;
+  return `<div class="mini" style="background-color:${t.bg};background-image:${texCss(k, t, strength)}">
+    <div class="mini-head">${cupIcon}<div style="flex:1;text-align:center"><div style="color:${t.muted};font-size:8px;font-weight:700;letter-spacing:.08em">3 NUMBERS</div><div style="color:${t.text};font-weight:800;font-size:13px">All numbers ▾</div></div><span style="color:${t.text};font-size:13px">✉ ✆ ⚙</span></div>
+    <div style="flex:1">${rows}</div>
+    <div style="display:flex;flex-direction:column;padding: 4px 0 10px">${bub(false, 'hey! are you coming sunday?')}${bub(true, 'yes! bringing dessert')}${bub(false, 'perfect')}</div>
+  </div>`;
+}
+
+function renderTextures(t) {
+  document.getElementById('pickTex').textContent = `${TEXTURES[tex]?.label ?? tex} · ${strength}`;
+  document.querySelectorAll('[data-strength]').forEach(b => b.classList.toggle('on', b.dataset.strength === strength));
+  const card = ([k, T]) => `
+    <div class="card ${k === tex ? 'on' : ''}" data-tex="${k}">
+      ${miniPhone(t, k)}
+      <div class="name">${T.label}</div><div class="note">${T.note}</div></div>`;
+  const groups = [['Pixel organic', ['plain', 'pixel']], ['Organic', ['organic']], ['Geometric', ['geometric']]];
+  document.getElementById('textures').innerHTML = groups.map(([title, gs]) =>
+    `<h3 class="texgroup">${title}</h3>` + Object.entries(TEXTURES).filter(([, T]) => gs.includes(T.group)).map(card).join('')).join('');
+  document.querySelectorAll('[data-tex]').forEach(el => (el.onclick = () => { tex = el.dataset.tex; render(); }));
+}
+document.querySelectorAll('[data-strength]').forEach(b => (b.onclick = () => { strength = b.dataset.strength; render(); }));
+
+render();
+</script>
+</body>
+</html>

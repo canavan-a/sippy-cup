@@ -1,0 +1,326 @@
+// Calls: one at a time, signalled through the server's API and carried by
+// WebRTC (audio only, G.711 µ-law end to end, so the server just forwards
+// packets to and from VoIP.ms).
+//
+// Ringing comes from the event socket ({"type":"call"} with status
+// "ringing"). Every open app rings; the first to answer gets the call and
+// the rest stop ("answered on another device").
+import {useSyncExternalStore} from 'react';
+
+import {Api, ApiError, Call, RtcConfig} from './api';
+import {formatNumber} from './format';
+import {nativeCall} from './nativeCall';
+import {mediaDevices, playRemote, RTCPeerConnection, stopRemote} from './rtc';
+
+export type Phase = 'idle' | 'ringing' | 'connecting' | 'dialing' | 'active' | 'ended';
+
+export interface PhoneCall {
+  phase: Phase;
+  id: string | null;
+  direction: 'in' | 'out';
+  peer: string;
+  // Our number the call is on (E.164).
+  line: string;
+  answeredAt?: number;
+  muted: boolean;
+  speaker: boolean;
+  // Shrunk to the bar over the app, so you can text and look around mid-call.
+  minimized: boolean;
+  reason?: string;
+}
+
+// Contact names (the store sets this; it imports us, not the other way).
+let nameOf: (peer: string) => string | undefined = () => undefined;
+export function setNameLookup(f: (peer: string) => string | undefined): void {
+  nameOf = f;
+}
+
+const idle: PhoneCall = {phase: 'idle', id: null, direction: 'out', peer: '', line: '', muted: false, speaker: false, minimized: false};
+
+let current: PhoneCall = idle;
+const listeners = new Set<() => void>();
+let api: Api | null = null;
+let rtc: RtcConfig | null = null;
+let pc: any = null; // RTCPeerConnection (browser or react-native-webrtc)
+let mic: any = null; // MediaStream
+let audioStarted = false;
+let clearTimer: ReturnType<typeof setTimeout> | null = null;
+// Call events that arrived before we knew the call's id (a dial in flight).
+const early = new Map<string, Call>();
+// From the Android notification's Answer: answer this one when it shows up.
+let answerWhenSeen: string | null = null;
+
+function set(next: PhoneCall) {
+  current = next;
+  listeners.forEach(l => l());
+}
+
+export function usePhone(): PhoneCall {
+  return useSyncExternalStore(
+    l => {
+      listeners.add(l);
+      return () => listeners.delete(l);
+    },
+    () => current,
+  );
+}
+
+function reasonText(c: Call): string {
+  switch (c.status) {
+    case 'missed':
+      return c.reason === 'caller hung up' ? 'Missed call' : 'Missed';
+    case 'declined':
+      return 'Declined';
+    case 'failed':
+      return c.reason ? capitalize(c.reason) : 'Call failed';
+    default:
+      return 'Call ended';
+  }
+}
+
+function capitalize(s: string): string {
+  return s.charAt(0).toUpperCase() + s.slice(1);
+}
+
+/** Wait for ICE candidates to be gathered (no trickle), up to a limit. */
+function gathered(conn: any, ms = 2500): Promise<void> {
+  if (conn.iceGatheringState === 'complete') return Promise.resolve();
+  return new Promise(resolve => {
+    const done = () => {
+      clearTimeout(timer);
+      conn.removeEventListener?.('icegatheringstatechange', check);
+      resolve();
+    };
+    const check = () => conn.iceGatheringState === 'complete' && done();
+    const timer = setTimeout(done, ms);
+    conn.addEventListener('icegatheringstatechange', check);
+  });
+}
+
+/** Microphone, peer connection, offer: the app's side of the call. */
+async function makeOffer(): Promise<string> {
+  // Fresh for every call: the TURN login in it is short-lived.
+  if (api) rtc = await api.rtc();
+  mic = await mediaDevices.getUserMedia({
+    audio: {echoCancellation: true, noiseSuppression: true, autoGainControl: true} as any,
+    video: false,
+  });
+  pc = new RTCPeerConnection({iceServers: rtc?.iceServers ?? []} as any);
+  mic.getTracks().forEach((t: any) => pc.addTrack(t, mic));
+  pc.addEventListener('track', (e: any) => {
+    if (e.streams?.[0]) playRemote(e.streams[0]);
+  });
+  pc.addEventListener('connectionstatechange', () => {
+    if (pc?.connectionState === 'failed') void phone.hangup('Lost the connection to the server');
+  });
+  // Audio that never connects (a firewall between here and the server, no
+  // TURN) would otherwise be a call with a ticking clock and silence.
+  const mine = pc;
+  setTimeout(() => {
+    if (pc === mine && mine.connectionState !== 'connected') {
+      void phone.hangup("Couldn't connect the call's audio to the server");
+    }
+  }, 12000);
+  const offer = await pc.createOffer({offerToReceiveAudio: true});
+  await pc.setLocalDescription(offer);
+  await gathered(pc);
+  return pc.localDescription.sdp;
+}
+
+function teardown() {
+  try {
+    mic?.getTracks().forEach((t: any) => t.stop());
+  } catch {}
+  try {
+    pc?.close();
+  } catch {}
+  mic = null;
+  pc = null;
+  stopRemote();
+  nativeCall.ringStop();
+  if (audioStarted) nativeCall.callEnded();
+  audioStarted = false;
+}
+
+// Calls you let ring through on this device: they keep ringing elsewhere.
+const ignored = new Set<string>();
+
+function end(reason: string) {
+  teardown();
+  if (current.phase === 'idle') return;
+  set({...current, phase: 'ended', reason});
+  if (clearTimer) clearTimeout(clearTimer);
+  clearTimer = setTimeout(() => set(idle), 3000);
+}
+
+function errorText(e: unknown): string {
+  if (e instanceof ApiError) return e.message;
+  const name = (e as any)?.name;
+  if (name === 'NotAllowedError' || name === 'SecurityError') return 'Microphone access was refused';
+  if (name === 'NotFoundError') return 'No microphone found';
+  return (e as any)?.message ?? String(e);
+}
+
+function busy(): boolean {
+  return current.phase !== 'idle' && current.phase !== 'ended';
+}
+
+export const phone = {
+  start(a: Api) {
+    api = a;
+    rtc = null;
+  },
+
+  stop() {
+    if (busy()) void phone.hangup();
+    api = null;
+  },
+
+  /** Every call event from the server. */
+  onEvent(c: Call) {
+    if (current.id === null && current.phase === 'dialing') {
+      early.set(c.id, c);
+      return;
+    }
+    if (c.status === 'ringing' && c.direction === 'in') {
+      if (busy() || current.id === c.id || ignored.has(c.id)) return; // one call at a time; let it ring elsewhere
+      if (clearTimer) clearTimeout(clearTimer);
+      set({...idle, phase: 'ringing', id: c.id, direction: 'in', peer: c.peer, line: c.line});
+      if (answerWhenSeen === c.id) {
+        answerWhenSeen = null;
+        void phone.answer();
+        return;
+      }
+      nativeCall.ringStart(nameOf(c.peer) ?? formatNumber(c.peer));
+      return;
+    }
+    if (c.id !== current.id) return;
+    if (c.status === 'active') {
+      if (current.phase === 'ringing') {
+        // Someone else picked up.
+        end('Answered on another device');
+        return;
+      }
+      set({...current, phase: 'active', answeredAt: Date.now()});
+      return;
+    }
+    if (['done', 'missed', 'declined', 'failed'].includes(c.status)) end(reasonText(c));
+  },
+
+  /** Android: what was tapped on a call notification. */
+  onNativeAction(a: {action: string; callId: string | null}) {
+    if (a.action === 'answer' && a.callId) {
+      if (current.phase === 'ringing' && current.id === a.callId) void phone.answer();
+      else answerWhenSeen = a.callId;
+    } else if (a.action === 'dismiss' && current.phase === 'ringing') {
+      end('Declined');
+    }
+  },
+
+  async answer() {
+    if (!api || current.phase !== 'ringing' || !current.id) return;
+    const id = current.id;
+    nativeCall.ringStop();
+    set({...current, phase: 'connecting'});
+    try {
+      if (!(await nativeCall.ensureMic())) throw new Error('Microphone access was refused');
+      nativeCall.callStarted(current.peer);
+      audioStarted = true;
+      const offer = await makeOffer();
+      // (current changes under us while we wait.)
+      if (current.id !== id || (current.phase as Phase) !== 'connecting') return teardown();
+      const r = await api.answer(id, offer);
+      await pc.setRemoteDescription({type: 'answer', sdp: r.sdp});
+    } catch (e) {
+      end(errorText(e));
+      void api?.hangup(id).catch(() => {});
+    }
+  },
+
+  /** Calls peer from one of our lines. */
+  async dial(peer: string, line: string) {
+    if (!api || busy()) return;
+    if (clearTimer) clearTimeout(clearTimer);
+    early.clear();
+    set({...idle, phase: 'dialing', direction: 'out', peer, line});
+    try {
+      if (!(await nativeCall.ensureMic())) throw new Error('Microphone access was refused');
+      nativeCall.callStarted(peer);
+      audioStarted = true;
+      const offer = await makeOffer();
+      if (current.phase !== 'dialing') return teardown(); // hung up meanwhile
+      const r = await api.dial(line, peer, offer);
+      await pc.setRemoteDescription({type: 'answer', sdp: r.sdp});
+      if (current.phase !== 'dialing') {
+        void api.hangup(r.call.id).catch(() => {});
+        return;
+      }
+      set({...current, id: r.call.id});
+      // Anything that happened before we had the id.
+      const seen = early.get(r.call.id);
+      early.clear();
+      if (seen) phone.onEvent(seen);
+    } catch (e) {
+      end(errorText(e));
+    }
+  },
+
+  /**
+   * Stop ringing here but leave the call ringing your other devices, so
+   * someone else can pick it up (Decline would end it for everyone).
+   */
+  ignore() {
+    if (current.phase !== 'ringing' || !current.id) return;
+    ignored.add(current.id);
+    nativeCall.ignoreRinging(current.id);
+    teardown();
+    if (clearTimer) clearTimeout(clearTimer);
+    set(idle);
+  },
+
+  /** Was this call let ring through on this device? */
+  isIgnored(id: string): boolean {
+    return ignored.has(id);
+  },
+
+  async hangup(reason = 'Call ended') {
+    const id = current.id;
+    if (current.phase === 'ringing') reason = 'Declined';
+    end(reason);
+    if (id && api) await api.hangup(id).catch(() => {});
+  },
+
+  toggleMute() {
+    const muted = !current.muted;
+    mic?.getAudioTracks().forEach((t: any) => (t.enabled = !muted));
+    set({...current, muted});
+  },
+
+  /** Shrink the call to the bar (or bring it back). A ringing call always shows in full. */
+  /** Clear the "call ended" note now instead of waiting for it to go. */
+  dismiss() {
+    if (current.phase !== 'ended') return;
+    if (clearTimer) clearTimeout(clearTimer);
+    set(idle);
+  },
+
+  /** The call right now (outside React). */
+  get(): PhoneCall {
+    return current;
+  },
+
+  minimize(on: boolean) {
+    if (current.phase === 'idle') return;
+    set({...current, minimized: on});
+  },
+
+  toggleSpeaker() {
+    const speaker = !current.speaker;
+    nativeCall.setSpeaker(speaker);
+    set({...current, speaker});
+  },
+
+  dtmf(key: string) {
+    if (current.id && current.phase === 'active') void api?.dtmf(current.id, key).catch(() => {});
+  },
+};
