@@ -50,6 +50,9 @@ type Media struct {
 	// bridge range that leads to RTPMin..RTPMax here (same count, in order):
 	// VoIP.ms's audio then comes in through Super Matrix, at PublicIP.
 	RTPPublicPort int
+	// WebRTCPublicPort, if set, is the port apps reach WebRTCPort at on
+	// PublicIP: a Super Matrix bridge on this same box owns that port.
+	WebRTCPublicPort int
 	// STUN helps both ends find their public address.
 	STUN []string
 	// TURN is our own relay (media/turnserver), for apps on networks that
@@ -145,6 +148,14 @@ func Load() (Config, error) {
 		return c, err
 	}
 	c.Media.PublicIP = os.Getenv("SIPPYCUP_PUBLIC_IP")
+	if os.Getenv("SIPPYCUP_WEBRTC_PUBLIC_PORT") != "" {
+		if c.Media.WebRTCPublicPort, err = port("SIPPYCUP_WEBRTC_PUBLIC_PORT", ""); err != nil {
+			return c, err
+		}
+		if net.ParseIP(c.Media.PublicIP).To4() == nil {
+			return c, errors.New("SIPPYCUP_WEBRTC_PUBLIC_PORT needs SIPPYCUP_PUBLIC_IP (an IPv4 address)")
+		}
+	}
 	if os.Getenv("SIPPYCUP_RTP_PUBLIC_PORT") != "" {
 		if c.Media.RTPPublicPort, err = port("SIPPYCUP_RTP_PUBLIC_PORT", ""); err != nil {
 			return c, err

@@ -29,6 +29,9 @@ type Config struct {
 	PublicIP string
 	// where this host reaches its own audio port (127.0.0.1)
 	LocalIP string
+	// PublicPort and LocalPort, if set: the audio port as the apps know it
+	// (a bridge's, on PublicIP) and where it really listens on LocalIP
+	PublicPort, LocalPort int
 	// the TURN REST secret
 	Secret string
 	Realm  string
@@ -52,7 +55,7 @@ func Start(cfg Config) (*Server, error) {
 	logs := logging.NewDefaultLoggerFactory()
 	logs.DefaultLogLevel = logging.LogLevelWarn
 
-	gen := &loopbackRelay{public: public, local: local}
+	gen := &loopbackRelay{public: public, local: local, pub: cfg.PublicPort, loc: cfg.LocalPort}
 	allow := func(_ net.Addr, peer net.IP) bool { return peer.Equal(public) }
 
 	sc := turn.ServerConfig{
@@ -82,6 +85,7 @@ func (s *Server) Close() error { return s.srv.Close() }
 // from the public IP is really to and from loopback.
 type loopbackRelay struct {
 	public, local net.IP
+	pub, loc      int
 }
 
 func (g *loopbackRelay) Validate() error { return nil }
@@ -92,7 +96,7 @@ func (g *loopbackRelay) AllocatePacketConn(conf turn.AllocateListenerConfig) (ne
 		return nil, nil, err
 	}
 	port := c.LocalAddr().(*net.UDPAddr).Port
-	return &swapConn{PacketConn: c, public: g.public, local: g.local}, &net.UDPAddr{IP: g.public, Port: port}, nil
+	return &swapConn{PacketConn: c, public: g.public, local: g.local, pub: g.pub, loc: g.loc}, &net.UDPAddr{IP: g.public, Port: port}, nil
 }
 
 func (g *loopbackRelay) AllocateListener(turn.AllocateListenerConfig) (net.Listener, net.Addr, error) {
@@ -107,11 +111,16 @@ func (g *loopbackRelay) AllocateConn(turn.AllocateConnConfig) (net.Conn, error) 
 type swapConn struct {
 	net.PacketConn
 	public, local net.IP
+	pub, loc      int // the audio port as known publicly, and locally (0: the same)
 }
 
 func (c *swapConn) WriteTo(b []byte, addr net.Addr) (int, error) {
 	if u, ok := addr.(*net.UDPAddr); ok && u.IP.Equal(c.public) {
-		addr = &net.UDPAddr{IP: c.local, Port: u.Port}
+		port := u.Port
+		if c.pub != 0 && port == c.pub {
+			port = c.loc
+		}
+		addr = &net.UDPAddr{IP: c.local, Port: port}
 	}
 	return c.PacketConn.WriteTo(b, addr)
 }
@@ -119,7 +128,11 @@ func (c *swapConn) WriteTo(b []byte, addr net.Addr) (int, error) {
 func (c *swapConn) ReadFrom(b []byte) (int, net.Addr, error) {
 	n, addr, err := c.PacketConn.ReadFrom(b)
 	if u, ok := addr.(*net.UDPAddr); ok && u.IP.Equal(c.local) {
-		addr = &net.UDPAddr{IP: c.public, Port: u.Port}
+		port := u.Port
+		if c.pub != 0 && port == c.loc {
+			port = c.pub
+		}
+		addr = &net.UDPAddr{IP: c.public, Port: port}
 	}
 	return n, addr, err
 }

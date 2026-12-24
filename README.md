@@ -114,6 +114,11 @@ run-sippycup`. The fake answers your calls with a tone and rings you on
 
 SIP itself stays outbound to VoIP.ms, over TLS.
 
+On Super Matrix's own box the bridges own the public ports, so sippy listens
+elsewhere and announces theirs: `SIPPYCUP_WEBRTC_PORT=20200` with
+`SIPPYCUP_WEBRTC_PUBLIC_PORT=10200`, and TURN on `SIPPYCUP_TURN_LISTEN=:15349`
+(the bridges then lead to 127.0.0.1:20200 and :15349).
+
 ## Deploying
 
 `nixosModules.default` (`services.sippycup`, see `nix/server.nix`): the sub

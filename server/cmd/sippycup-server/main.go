@@ -57,7 +57,7 @@ func main() {
 		RTPMin: cfg.Media.RTPMin, RTPMax: cfg.Media.RTPMax,
 		WebRTCPort: cfg.Media.WebRTCPort,
 		STUN:       cfg.Media.STUN, PublicIP: cfg.Media.PublicIP,
-		RTPPublicPort: cfg.Media.RTPPublicPort,
+		RTPPublicPort: cfg.Media.RTPPublicPort, WebRTCPublicPort: cfg.Media.WebRTCPublicPort,
 	}, logger)
 	if err != nil {
 		log.Fatalf("media: %v", err)
@@ -68,7 +68,8 @@ func main() {
 	if t := cfg.Media.TURN; t.On() {
 		// Our own TURN relay, for apps whose network blocks UDP: plain TCP
 		// behind the TLS bridge, relaying only to our audio port (loopback).
-		ts, err := turnserver.Start(turnserver.Config{TCPAddr: t.Listen, PublicIP: cfg.Media.PublicIP, LocalIP: "127.0.0.1", Secret: t.Secret})
+		ts, err := turnserver.Start(turnserver.Config{TCPAddr: t.Listen, PublicIP: cfg.Media.PublicIP, LocalIP: "127.0.0.1", Secret: t.Secret,
+			PublicPort: cfg.Media.WebRTCPublicPort, LocalPort: a.Media.WebRTCPort()})
 		if err != nil {
 			log.Fatalf("turn: %v", err)
 		}

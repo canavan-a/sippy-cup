@@ -106,6 +106,16 @@ in
           openFirewall opens it.
         '';
       };
+      webrtcPublicPort = lib.mkOption {
+        type = lib.types.nullOr lib.types.port;
+        default = null;
+        example = 10200;
+        description = ''
+          The port apps reach webrtcPort at on publicIP, when it differs: with
+          sippy on Super Matrix's own box, its public UDP bridge owns that
+          port and leads to webrtcPort on loopback. Needs publicIP.
+        '';
+      };
       publicIP = lib.mkOption {
         type = lib.types.nullOr lib.types.str;
         default = null;
@@ -212,6 +222,9 @@ in
       assertion = cfg.media.turn.host == null || cfg.media.publicIP != null;
       message = "services.sippycup.media.turn.host needs media.publicIP: the relay may only reach this server's audio port there.";
     } {
+      assertion = cfg.media.webrtcPublicPort == null || cfg.media.publicIP != null;
+      message = "services.sippycup.media.webrtcPublicPort needs media.publicIP.";
+    } {
       assertion = cfg.media.rtpPublicPort == null || cfg.media.publicIP != null;
       message = "services.sippycup.media.rtpPublicPort needs media.publicIP: the bridge's address, given to VoIP.ms for call audio.";
     }];
@@ -280,6 +293,8 @@ in
         SIPPYCUP_STUN = cfg.media.stun;
       } // lib.optionalAttrs (cfg.media.publicIP != null) {
         SIPPYCUP_PUBLIC_IP = cfg.media.publicIP;
+      } // lib.optionalAttrs (cfg.media.webrtcPublicPort != null) {
+        SIPPYCUP_WEBRTC_PUBLIC_PORT = toString cfg.media.webrtcPublicPort;
       } // lib.optionalAttrs (cfg.media.rtpPublicPort != null) {
         SIPPYCUP_RTP_PUBLIC_PORT = toString cfg.media.rtpPublicPort;
       } // lib.optionalAttrs (cfg.media.turn.host != null) {

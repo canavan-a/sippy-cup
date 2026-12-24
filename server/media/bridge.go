@@ -47,6 +47,10 @@ type Config struct {
 	// where WebRTCPort is reachable from outside (Super Matrix's UDP bridge,
 	// or a 1:1 NAT).
 	PublicIP string
+	// WebRTCPublicPort, if set, is the port announced with PublicIP when it
+	// differs from WebRTCPort: a Super Matrix public UDP bridge on the same
+	// box, which owns that port and leads to WebRTCPort on loopback.
+	WebRTCPublicPort int
 	// IncludeLoopback offers 127.0.0.1 as a candidate too (tests only).
 	IncludeLoopback bool
 	// RTPPublicPort, if set, puts the VoIP.ms leg behind a Super Matrix public
@@ -243,7 +247,21 @@ func (b *Bridge) AnswerApp(offer string) (string, error) {
 	case <-gathered:
 	case <-time.After(5 * time.Second): // STUN slow or blocked: go with what we have
 	}
-	return b.pc.LocalDescription().SDP, nil
+	return b.e.announce(b.pc.LocalDescription().SDP), nil
+}
+
+// announce gives our host candidate at PublicIP the bridge's port
+// (WebRTCPublicPort) in place of the one we listen on. The app's checks then
+// come to us through the bridge, from the relay's socket, and ICE answers
+// them there (a peer-reflexive pair), so audio goes back the same way.
+func (e *Engine) announce(sdp string) string {
+	pp := e.cfg.WebRTCPublicPort
+	if pp == 0 || e.cfg.PublicIP == "" {
+		return sdp
+	}
+	from := " " + e.cfg.PublicIP + " " + strconv.Itoa(e.WebRTCPort()) + " typ host"
+	to := " " + e.cfg.PublicIP + " " + strconv.Itoa(pp) + " typ host"
+	return strings.ReplaceAll(sdp, from, to)
 }
 
 // SIPDescription is our side of the SIP leg's SDP, at ip (the address

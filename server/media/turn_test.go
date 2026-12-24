@@ -20,7 +20,14 @@ import (
 // still gets the call's audio to the server, with the server announcing a
 // public IP it doesn't have locally: the setup behind Super Matrix, where the
 // relay reaches our audio port on loopback.
-func TestBridgeThroughOurTURN(t *testing.T) {
+func TestBridgeThroughOurTURN(t *testing.T) { throughTURN(t, 0) }
+
+// The same with sippy on Super Matrix's own box: the bridge owns the public
+// port (here 9, where nothing listens), so we listen elsewhere, announce
+// the bridge's port, and the relay maps it back to ours.
+func TestBridgeThroughOurTURNBehindSameBoxBridge(t *testing.T) { throughTURN(t, 9) }
+
+func throughTURN(t *testing.T, publicPort int) {
 	const public, secret = "203.0.113.7", "turn-secret-for-tests"
 	l, err := net.Listen("tcp4", "127.0.0.1:0")
 	if err != nil {
@@ -28,17 +35,21 @@ func TestBridgeThroughOurTURN(t *testing.T) {
 	}
 	turnAddr := l.Addr().String()
 	l.Close()
-	ts, err := turnserver.Start(turnserver.Config{TCPAddr: turnAddr, PublicIP: public, LocalIP: "127.0.0.1", Secret: secret})
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer ts.Close()
-
-	e, err := NewEngine(Config{RTPMin: 21200, RTPMax: 21300, PublicIP: public}, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	e, err := NewEngine(Config{RTPMin: 21200, RTPMax: 21300, PublicIP: public, WebRTCPublicPort: publicPort}, slog.New(slog.NewTextHandler(io.Discard, nil)))
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer e.Close()
+	ts, err := turnserver.Start(turnserver.Config{TCPAddr: turnAddr, PublicIP: public, LocalIP: "127.0.0.1", Secret: secret,
+		PublicPort: publicPort, LocalPort: e.WebRTCPort()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer ts.Close()
+	announced := e.WebRTCPort()
+	if publicPort != 0 {
+		announced = publicPort
+	}
 	b, err := e.NewBridge()
 	if err != nil {
 		t.Fatal(err)
@@ -77,8 +88,8 @@ func TestBridgeThroughOurTURN(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !bytes.Contains([]byte(answer), []byte(public+" "+strconv.Itoa(e.WebRTCPort()))) {
-		t.Fatalf("the server didn't offer %s:%d:\n%s", public, e.WebRTCPort(), answer)
+	if !bytes.Contains([]byte(answer), []byte(public+" "+strconv.Itoa(announced)+" typ host")) {
+		t.Fatalf("the server didn't offer %s:%d:\n%s", public, announced, answer)
 	}
 	connected := make(chan struct{})
 	app.OnConnectionStateChange(func(s webrtc.PeerConnectionState) {
