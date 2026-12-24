@@ -66,6 +66,10 @@ export default function InCallScreen(): React.JSX.Element | null {
       status = 'Calling…';
       break;
     case 'active': {
+      if (call.audioDown) {
+        status = 'Reconnecting…';
+        break;
+      }
       const s = Math.floor((Date.now() - (call.answeredAt ?? Date.now())) / 1000);
       status = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
       break;

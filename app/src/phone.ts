@@ -27,6 +27,9 @@ export interface PhoneCall {
   // Shrunk to the bar over the app, so you can text and look around mid-call.
   minimized: boolean;
   reason?: string;
+  // The call's audio connection to the server is down (not up yet, or lost
+  // mid-call): the screen says "Reconnecting…" and soft beeps play.
+  audioDown?: boolean;
 }
 
 // Contact names (the store sets this; it imports us, not the other way).
@@ -45,6 +48,11 @@ let pc: any = null; // RTCPeerConnection (browser or react-native-webrtc)
 let mic: any = null; // MediaStream
 let audioStarted = false;
 let clearTimer: ReturnType<typeof setTimeout> | null = null;
+// The audio connection's watch: when to start the beeps, when to give up.
+let slowTimer: ReturnType<typeof setTimeout> | null = null;
+let dropTimer: ReturnType<typeof setTimeout> | null = null;
+// How long a lost connection gets to come back before the call is dropped.
+const RECONNECT_MS = 15000;
 // Call events that arrived before we knew the call's id (a dial in flight).
 const early = new Map<string, Call>();
 // From the Android notification's Answer: answer this one when it shows up.
@@ -110,12 +118,32 @@ async function makeOffer(): Promise<string> {
   pc.addEventListener('track', (e: any) => {
     if (e.streams?.[0]) playRemote(e.streams[0]);
   });
+  const mine = pc;
   pc.addEventListener('connectionstatechange', () => {
-    if (pc?.connectionState === 'failed') void phone.hangup('Lost the connection to the server');
+    if (pc !== mine) return;
+    switch (mine.connectionState) {
+      case 'connected':
+        stopWatch();
+        audioDown(false);
+        break;
+      case 'connecting':
+        // Not up within 2s: beep, so the wait isn't dead air.
+        slowTimer ??= setTimeout(() => pc === mine && mine.connectionState !== 'connected' && audioDown(true), 2000);
+        break;
+      case 'disconnected':
+        // Lost mid-call (a network switch, a tunnel): it may come back.
+        audioDown(true);
+        dropTimer ??= setTimeout(() => {
+          if (pc === mine && mine.connectionState !== 'connected') void phone.hangup("Call dropped: the connection didn't come back");
+        }, RECONNECT_MS);
+        break;
+      case 'failed':
+        void phone.hangup('Call dropped: lost the connection to the server');
+        break;
+    }
   });
   // Audio that never connects (a firewall between here and the server, no
   // TURN) would otherwise be a call with a ticking clock and silence.
-  const mine = pc;
   setTimeout(() => {
     if (pc === mine && mine.connectionState !== 'connected') {
       void phone.hangup("Couldn't connect the call's audio to the server");
@@ -127,7 +155,22 @@ async function makeOffer(): Promise<string> {
   return pc.localDescription.sdp;
 }
 
+function stopWatch() {
+  if (slowTimer) clearTimeout(slowTimer);
+  if (dropTimer) clearTimeout(dropTimer);
+  slowTimer = dropTimer = null;
+}
+
+/** The beeps and the "Reconnecting…" status, on or off. */
+function audioDown(on: boolean) {
+  if (!busy() || !!current.audioDown === on) return;
+  nativeCall.waitingTone(on);
+  set({...current, audioDown: on});
+}
+
 function teardown() {
+  stopWatch();
+  nativeCall.waitingTone(false);
   try {
     mic?.getTracks().forEach((t: any) => t.stop());
   } catch {}
@@ -148,7 +191,7 @@ const ignored = new Set<string>();
 function end(reason: string) {
   teardown();
   if (current.phase === 'idle') return;
-  set({...current, phase: 'ended', reason});
+  set({...current, phase: 'ended', reason, audioDown: false});
   if (clearTimer) clearTimeout(clearTimer);
   clearTimer = setTimeout(() => set(idle), 3000);
 }

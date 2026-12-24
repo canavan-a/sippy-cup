@@ -27,6 +27,11 @@ export const nativeCall = {
     M?.configure(server, token);
   },
 
+  /** Soft beeps every 2s in the call's audio while its connection is down. */
+  waitingTone(on: boolean) {
+    M?.waitingTone?.(on);
+  },
+
   getLaunchAction(): Promise<LaunchAction | null> {
     return M ? M.getLaunchAction() : Promise.resolve(null);
   },

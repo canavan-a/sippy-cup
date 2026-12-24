@@ -26,7 +26,8 @@ export default function CallBar(): React.JSX.Element | null {
 
   const who = call.peer === 'anonymous' ? 'Unknown caller' : (name ?? formatNumber(call.peer));
   let status: string;
-  if (call.phase === 'active') {
+  if (call.phase === 'active' && call.audioDown) status = 'Reconnecting…';
+  else if (call.phase === 'active') {
     const s = Math.floor((Date.now() - (call.answeredAt ?? Date.now())) / 1000);
     status = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
   } else if (call.phase === 'ended') status = call.reason ?? 'Call ended';
