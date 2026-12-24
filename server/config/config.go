@@ -175,7 +175,9 @@ func Load() (Config, error) {
 	if c.Media.TURN, err = loadTURN(c.Media.PublicIP); err != nil {
 		return c, err
 	}
-	c.VoIPms.APIUser = os.Getenv("SIPPYCUP_API_USER")
+	if c.VoIPms.APIUser, err = secret("SIPPYCUP_API_USER"); err != nil {
+		return c, err
+	}
 	if c.VoIPms.APIPassword, err = secret("SIPPYCUP_API_PASSWORD"); err != nil {
 		return c, err
 	}

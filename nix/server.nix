@@ -166,6 +166,11 @@ in
           Enable the API in the portal and allow the server's IP.
         '';
       };
+      apiUserFile = lib.mkOption {
+        type = lib.types.nullOr lib.types.path;
+        default = null;
+        description = "File holding the API user (the VoIP.ms account email), in place of apiUser: keeps the email out of a public config.";
+      };
       apiPasswordFile = lib.mkOption {
         type = lib.types.nullOr lib.types.path;
         default = null;
@@ -305,6 +310,8 @@ in
         SIPPYCUP_TURN_SECRET_FILE = "%d/turn-secret";
       } // lib.optionalAttrs (cfg.voipms.apiUser != null) {
         SIPPYCUP_API_USER = cfg.voipms.apiUser;
+      } // lib.optionalAttrs (cfg.voipms.apiUserFile != null) {
+        SIPPYCUP_API_USER_FILE = "%d/api-user";
       } // lib.optionalAttrs (cfg.voipms.apiPasswordFile != null) {
         SIPPYCUP_API_PASSWORD_FILE = "%d/api-password";
       } // lib.optionalAttrs (cfg.voipms.webhookSecretFile != null) {
@@ -323,6 +330,7 @@ in
           "sip-password:${cfg.sip.passwordFile}"
         ]
         ++ lib.optional (cfg.media.turn.secretFile != null) "turn-secret:${cfg.media.turn.secretFile}"
+        ++ lib.optional (cfg.voipms.apiUserFile != null) "api-user:${cfg.voipms.apiUserFile}"
         ++ lib.optional (cfg.voipms.apiPasswordFile != null) "api-password:${cfg.voipms.apiPasswordFile}"
         ++ lib.optional (cfg.voipms.webhookSecretFile != null) "webhook-secret:${cfg.voipms.webhookSecretFile}";
         NoNewPrivileges = true;
