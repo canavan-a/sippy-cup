@@ -22,7 +22,8 @@ export default function LineSelect(): React.JSX.Element | null {
 
   const many = lines.length > 1;
   const unread = (id: string) => threads.reduce((n, th) => n + (id === ALL || th.line === id ? th.unread : 0), 0);
-  const cur = lines.find(l => l.id === selected);
+  // With one line there's nothing to pick between: show that line, not "All numbers".
+  const cur = many ? lines.find(l => l.id === selected) : lines[0];
   // Unread on the numbers not in view: a dot on the picker says "look elsewhere".
   const elsewhere = selected !== ALL && unread(ALL) > unread(selected);
 
