@@ -75,7 +75,12 @@ func (a *API) ws(c *gin.Context) {
 		Type  string `json:"type"`
 		Token string `json:"token"`
 	}
-	if err := conn.ReadJSON(&auth); err != nil || auth.Type != "auth" || !a.validSession(auth.Token) {
+	if err := conn.ReadJSON(&auth); err != nil {
+		// Slow or dropped before it said who it is: not a bad sign-in, so no
+		// 4001 (which signs the app out); it just reconnects.
+		return
+	}
+	if auth.Type != "auth" || !a.validSession(auth.Token) {
 		_ = conn.WriteMessage(websocket.CloseMessage, websocket.FormatCloseMessage(4001, "unauthorized"))
 		return
 	}

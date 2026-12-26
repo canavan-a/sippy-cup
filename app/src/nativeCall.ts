@@ -27,6 +27,15 @@ export const nativeCall = {
     M?.configure(server, token);
   },
 
+  /** The server and token last given to the call service, if any. */
+  async savedSession(): Promise<{server: string; token: string} | null> {
+    try {
+      return M?.savedSession ? await M.savedSession() : null;
+    } catch {
+      return null;
+    }
+  },
+
   getLaunchAction(): Promise<LaunchAction | null> {
     return M ? M.getLaunchAction() : Promise.resolve(null);
   },

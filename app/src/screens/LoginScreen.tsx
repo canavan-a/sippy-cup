@@ -3,7 +3,7 @@ import {KeyboardAvoidingView, Platform, StyleSheet, Text, View} from 'react-nati
 
 import {login} from '../api';
 import {Button, Field} from '../components/ui';
-import {normalizeServer} from '../settings';
+import {normalizeServer, settingsStore} from '../settings';
 import {useTheme} from '../theme';
 import {Wordmark} from '../components/Logo';
 
@@ -12,7 +12,8 @@ const defaultServer = Platform.OS === 'web' && typeof window !== 'undefined' ? w
 
 export default function LoginScreen({onSignedIn}: {onSignedIn: (server: string, token: string) => void}): React.JSX.Element {
   const t = useTheme();
-  const [server, setServer] = useState(defaultServer);
+  // The server signed in to last stays filled in after a sign-out.
+  const [server, setServer] = useState(() => settingsStore.get().server ?? defaultServer);
   const [password, setPassword] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
