@@ -36,6 +36,21 @@ export default function App(): React.JSX.Element {
   );
 }
 
+/**
+ * The saved sign-in. The Keystore copy has been lost across app updates, so
+ * when it's missing, the call service's copy (same server and token) is used
+ * and written back, rather than asking for the server and password again.
+ */
+async function restoreSession(): Promise<string | null> {
+  const [settings, tok] = await Promise.all([settingsStore.load(), loadToken()]);
+  if (tok && settings.server) return tok;
+  const saved = await nativeCall.savedSession();
+  if (!saved || (settings.server && saved.server !== settings.server)) return tok;
+  await saveToken(saved.token);
+  if (!settings.server) await settingsStore.update({server: saved.server});
+  return saved.token;
+}
+
 function Root(): React.JSX.Element {
   const t = useTheme();
   const settings = useSettings();
@@ -44,7 +59,7 @@ function Root(): React.JSX.Element {
   const [intro, setIntro] = useState(true);
 
   useEffect(() => {
-    Promise.all([settingsStore.load(), loadToken()]).then(([, tok]) => setToken(tok));
+    void restoreSession().then(setToken);
     // Sideloaded Android: look for a new APK now and on every return.
     updates.start();
   }, []);

@@ -108,6 +108,26 @@ class CallModule(private val ctx: ReactApplicationContext) : ReactContextBaseJav
     CallService.configure(ctx, server, token)
   }
 
+  /**
+   * The server and token the call service was last given, or null. The app
+   * falls back to these when the Keystore copy of its sign-in can't be read
+   * (it has been lost across app updates), so an update doesn't sign it out.
+   */
+  @ReactMethod
+  fun savedSession(promise: Promise) {
+    val p = CallService.prefs(ctx)
+    val server = p.getString("server", null)
+    val token = p.getString("token", null)
+    if (server.isNullOrEmpty() || token.isNullOrEmpty()) {
+      promise.resolve(null)
+      return
+    }
+    val m = Arguments.createMap()
+    m.putString("server", server)
+    m.putString("token", token)
+    promise.resolve(m)
+  }
+
   @ReactMethod
   fun callStarted(peer: String) {
     CallService.start(ctx, CallService.ACTION_CALL_STARTED, peer)
