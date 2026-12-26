@@ -1,11 +1,14 @@
 import React, {useEffect, useRef, useState} from 'react';
-import {FlatList, Image, KeyboardAvoidingView, Linking, Platform, Pressable, StyleSheet, Text, TextInput, View} from 'react-native';
+import {ActivityIndicator, FlatList, Image, Keyboard, KeyboardAvoidingView, Linking, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View} from 'react-native';
+import {useSafeAreaInsets} from 'react-native-safe-area-context';
 
 import {Media, Message} from '../api';
 import {Icon} from '../components/Icon';
+import {ImageViewer} from '../components/ImageViewer';
 import {phone} from '../phone';
 import {Picked, pickPictures} from '../picker';
-import {AppHeader, Avatar, Notice} from '../components/ui';
+import {savePicture} from '../savePicture';
+import {AppHeader, Avatar, Notice, Sheet, SheetRow} from '../components/ui';
 import {formatNumber} from '../format';
 import {lineName} from '../lines';
 import {store, threadKey, ThreadRef, useContactName, useStore} from '../store';
@@ -26,7 +29,10 @@ export default function ThreadScreen({thread, onBack, onContact}: {thread: Threa
   const [draft, setDraft] = useState('');
   const [pics, setPics] = useState<Picked[]>([]);
   const [error, setError] = useState('');
+  const [viewing, setViewing] = useState<Media | null>(null);
+  const [chosen, setChosen] = useState<Message | null>(null);
   const list = useRef<FlatList<Message>>(null);
+  const shown = useRef(0);
 
   useEffect(() => {
     store.open({line, peer}).catch(e => setError(e?.message ?? String(e)));
@@ -82,9 +88,23 @@ export default function ThreadScreen({thread, onBack, onContact}: {thread: Threa
         data={messages ?? []}
         keyExtractor={m => m.id}
         contentContainerStyle={styles.listContent}
-        onContentSizeChange={() => list.current?.scrollToEnd({animated: false})}
+        onContentSizeChange={() => {
+          // Down to a new text, but stay put when one was deleted.
+          const n = messages?.length ?? 0;
+          if (n >= shown.current) list.current?.scrollToEnd({animated: false});
+          shown.current = n;
+        }}
         onLayout={() => list.current?.scrollToEnd({animated: false})}
-        renderItem={({item}) => <Bubble m={item} />}
+        renderItem={({item}) => (
+          <Bubble
+            m={item}
+            onPicture={md => {
+              Keyboard.dismiss();
+              setViewing(md);
+            }}
+            onLongPress={() => setChosen(item)}
+          />
+        )}
       />
       {error ? <Text style={[styles.error, {color: t.danger}]}>{error}</Text> : null}
       {lineDown ? <Notice text={`${lines.length > 1 ? lineName(lines, line) : 'Your number'} isn't connected to VoIP.ms, so texts can't go out right now.`} /> : null}
@@ -130,43 +150,98 @@ export default function ThreadScreen({thread, onBack, onContact}: {thread: Threa
           {draft.length}/{MAX} · sends as {parts} texts
         </Text>
       ) : null}
+      {viewing ? <PictureViewer key={viewing.id} md={viewing} onClose={() => setViewing(null)} /> : null}
+      <Sheet visible={!!chosen} onClose={() => setChosen(null)} title="Message">
+        {chosen?.body ? (
+          <ScrollView style={styles.chosen}>
+            <Text style={[styles.chosenText, {color: t.text}]} selectable>
+              {chosen.body}
+            </Text>
+          </ScrollView>
+        ) : null}
+        <SheetRow
+          icon="trash"
+          label="Delete"
+          detail="From sippy, on all your devices. They keep their copy."
+          color={t.danger}
+          onPress={() => {
+            const m = chosen;
+            setChosen(null);
+            setError('');
+            if (m) store.deleteMessage(m).catch(e => setError(`Couldn't delete it: ${e?.message ?? e}`));
+          }}
+        />
+      </Sheet>
     </KeyboardAvoidingView>
   );
 }
 
-function Bubble({m}: {m: Message}): React.JSX.Element {
+/** A received or sent picture, full screen, with Save and Close under it. */
+function PictureViewer({md, onClose}: {md: Media; onClose: () => void}): React.JSX.Element {
+  const insets = useSafeAreaInsets();
+  const [save, setSave] = useState<'saving' | 'saved' | {error: string} | null>(null);
+  const url = store.mediaUrl(md.id);
+  const onSave = async () => {
+    setSave('saving');
+    try {
+      await savePicture(url, md.id, md.type);
+      setSave('saved');
+    } catch (e: any) {
+      setSave({error: e?.message ?? String(e)});
+    }
+  };
+  const footer = (
+    <View style={{paddingBottom: insets.bottom}}>
+      <View style={styles.viewerActions}>
+        <Pressable accessibilityRole="button" style={styles.viewerButton} onPress={onSave} disabled={save === 'saving' || save === 'saved'}>
+          {save === 'saving' ? <ActivityIndicator size="small" color="#fff" /> : <Icon name={save === 'saved' ? 'check' : 'download'} size={18} color="#fff" />}
+          <Text style={styles.viewerButtonText}>{save === 'saving' ? 'Saving…' : save === 'saved' ? 'Saved' : 'Save'}</Text>
+        </Pressable>
+        <Pressable accessibilityRole="button" style={styles.viewerButton} onPress={onClose}>
+          <Icon name="close" size={18} color="#fff" />
+          <Text style={styles.viewerButtonText}>Close</Text>
+        </Pressable>
+      </View>
+      {save && typeof save === 'object' ? <Text style={styles.viewerError}>Couldn't save: {save.error}</Text> : null}
+    </View>
+  );
+  return <ImageViewer uri={url} onClose={onClose} footer={footer} />;
+}
+
+/** One text. Hold it to copy from it or delete it. */
+function Bubble({m, onPicture, onLongPress}: {m: Message; onPicture: (md: Media) => void; onLongPress: () => void}): React.JSX.Element {
   const t = useTheme();
   const mine = m.direction === 'out';
   const time = new Date(m.createdAt).toLocaleTimeString([], {hour: 'numeric', minute: '2-digit'});
   const status = m.status === 'sending' ? 'Sending…' : m.status === 'failed' ? `Not sent: ${m.error ?? ''}` : time;
   return (
     <View style={[styles.bubbleWrap, {alignItems: mine ? 'flex-end' : 'flex-start'}]}>
-      {m.media?.map(md => <Attachment key={md.id} md={md} />)}
+      {m.media?.map(md => <Attachment key={md.id} md={md} onPicture={onPicture} onLongPress={onLongPress} />)}
       {m.body ? (
-        <View style={[styles.bubble, {backgroundColor: mine ? t.bubbleUser : t.bubbleAssistant}]}>
-          <Text style={{color: mine ? t.bubbleUserText : t.bubbleAssistantText, fontSize: 16}} selectable>
+        <Pressable onLongPress={onLongPress} style={[styles.bubble, {backgroundColor: mine ? t.bubbleUser : t.bubbleAssistant}]}>
+          <Text style={{color: mine ? t.bubbleUserText : t.bubbleAssistantText, fontSize: 16}} selectable={Platform.OS === 'web'}>
             {m.body}
           </Text>
-        </View>
+        </Pressable>
       ) : null}
       <Text style={[styles.meta, {color: m.status === 'failed' ? t.danger : t.textMuted}]}>{status}</Text>
     </View>
   );
 }
 
-function Attachment({md}: {md: Media}): React.JSX.Element {
+function Attachment({md, onPicture, onLongPress}: {md: Media; onPicture: (md: Media) => void; onLongPress: () => void}): React.JSX.Element {
   const t = useTheme();
   const url = store.mediaUrl(md.id);
   if (md.type.startsWith('image/')) {
     return (
-      <Pressable onPress={() => Linking.openURL(url)} accessibilityLabel="Open picture">
+      <Pressable onPress={() => onPicture(md)} onLongPress={onLongPress} accessibilityLabel="Open picture">
         <Image source={{uri: url}} style={styles.photo} resizeMode="cover" />
       </Pressable>
     );
   }
   const kind = md.type.startsWith('video/') ? 'video' : md.type.startsWith('audio/') ? 'audio clip' : 'attachment';
   return (
-    <Pressable onPress={() => Linking.openURL(url)} style={[styles.bubble, {backgroundColor: t.surfaceAlt}]}>
+    <Pressable onPress={() => Linking.openURL(url)} onLongPress={onLongPress} style={[styles.bubble, {backgroundColor: t.surfaceAlt}]}>
       <Text style={{color: t.primary}}>Open {kind} ({Math.ceil(md.size / 1024)} KB)</Text>
     </Pressable>
   );
@@ -175,6 +250,12 @@ function Attachment({md}: {md: Media}): React.JSX.Element {
 const styles = StyleSheet.create({
   root: {flex: 1},
   photo: {width: 220, height: 220, borderRadius: 14, marginBottom: 4},
+  chosen: {maxHeight: 220},
+  chosenText: {fontSize: 16, padding: 16},
+  viewerActions: {flexDirection: 'row', justifyContent: 'center', gap: 24, padding: 20},
+  viewerButton: {flexDirection: 'row', alignItems: 'center', gap: 6, padding: 10},
+  viewerButtonText: {color: '#fff', fontWeight: '700'},
+  viewerError: {color: '#ff9b9b', textAlign: 'center', paddingHorizontal: 20, paddingBottom: 16},
   pics: {flexDirection: 'row', gap: 8, paddingHorizontal: 10, paddingTop: 8},
   pic: {width: 64, height: 64, borderRadius: 8},
   picX: {position: 'absolute', top: -6, right: -6, width: 20, height: 20, borderRadius: 10, textAlign: 'center', fontWeight: '700', overflow: 'hidden'},

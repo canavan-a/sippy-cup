@@ -112,7 +112,9 @@ func (a *API) voipmsHook(c *gin.Context) {
 			m.Body = "(a picture message that couldn't be downloaded)"
 			a.db.Model(&database.Message{}).Where("id = ?", m.ID).Update("body", m.Body)
 		}
-		a.hub.send(gin.H{"type": "message", "message": m})
+		if a.messageExists(m.ID) {
+			a.hub.send(gin.H{"type": "message", "message": m})
+		}
 	}()
 }
 

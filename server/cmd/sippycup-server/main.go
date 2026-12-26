@@ -79,9 +79,10 @@ func main() {
 		logger.Info("no TURN relay (set SIPPYCUP_TURN_HOST): apps on networks that block UDP won't get call audio")
 	}
 	if cfg.VoIPms.APIOn() {
-		a.MMS = voipms.New(cfg.VoIPms.APIUser, cfg.VoIPms.APIPassword)
+		client := voipms.New(cfg.VoIPms.APIUser, cfg.VoIPms.APIPassword)
+		a.MMS, a.Voicemail = client, client
 	} else {
-		logger.Info("picture messages can't be sent (set SIPPYCUP_API_USER and SIPPYCUP_API_PASSWORD)")
+		logger.Info("picture messages can't be sent, and no voicemail (set SIPPYCUP_API_USER and SIPPYCUP_API_PASSWORD)")
 	}
 	if !cfg.VoIPms.WebhookOn() {
 		logger.Info("picture messages can't be received (set SIPPYCUP_WEBHOOK_SECRET and the DID's webhook)")
@@ -110,6 +111,8 @@ func main() {
 	} else {
 		logger.Info("lines", "count", len(sips))
 	}
+
+	go a.RunVoicemail(ctx)
 
 	srv := &http.Server{Addr: cfg.HTTPAddr, Handler: a.Handler(), ReadHeaderTimeout: 10 * time.Second}
 	go func() {

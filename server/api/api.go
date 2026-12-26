@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/gin-contrib/cors"
@@ -52,6 +53,10 @@ type API struct {
 	Media *media.Engine
 	// MMS sends picture messages; nil means texts only.
 	MMS MMSSender
+	// Voicemail is the VoIP.ms boxes; nil means no voicemail in the apps.
+	Voicemail     VoicemailBox
+	voicemailOn   atomic.Bool
+	voicemailKick chan struct{} // look in the boxes now
 
 	callsMu   sync.Mutex
 	liveCalls map[string]*liveCall
@@ -61,10 +66,11 @@ func New(db *gorm.DB, cfg config.Config, lines []*PhoneLine, log *slog.Logger) *
 	return &API{
 		db: db, cfg: cfg, lines: lines, log: log,
 		// UTC, so stored times sort as text in SQLite.
-		now:        func() time.Time { return time.Now().UTC() },
-		loginLimit: newLimiter(10, time.Minute),
-		hub:        newHub(),
-		liveCalls:  map[string]*liveCall{},
+		now:           func() time.Time { return time.Now().UTC() },
+		loginLimit:    newLimiter(10, time.Minute),
+		hub:           newHub(),
+		liveCalls:     map[string]*liveCall{},
+		voicemailKick: make(chan struct{}, 1),
 	}
 }
 
@@ -118,6 +124,7 @@ func (a *API) Router() *gin.Engine {
 	authed.GET("/threads/:peer", a.thread)
 	authed.POST("/threads/:peer", a.sendText)
 	authed.POST("/threads/:peer/read", a.markRead)
+	authed.DELETE("/messages/:id", a.deleteMessage)
 	authed.GET("/contacts", a.listContacts)
 	authed.PUT("/contacts/:peer", a.setContact)
 	authed.GET("/calls", a.calls)
@@ -126,6 +133,10 @@ func (a *API) Router() *gin.Engine {
 	authed.POST("/calls/:id/hangup", a.hangupCall)
 	authed.POST("/calls/:id/dtmf", a.dtmf)
 	authed.GET("/rtc", a.rtc)
+	authed.GET("/voicemails", a.listVoicemails)
+	authed.POST("/voicemails/:id/read", a.readVoicemail)
+	authed.DELETE("/voicemails/:id", a.deleteVoicemail)
+	v1.GET("/voicemails/:id/audio", a.voicemailAudio)
 	v1.GET("/media/:id", a.mediaFile)
 	v1.GET("/hook/voipms/:secret", a.voipmsHook)
 	v1.POST("/hook/voipms/:secret", a.voipmsHook)
