@@ -12,6 +12,8 @@ import android.media.AudioManager
 import android.media.ToneGenerator
 import android.net.Uri
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
 import android.os.PowerManager
 import android.provider.Settings
 import com.facebook.react.ReactPackage
@@ -257,7 +259,37 @@ class CallModule(private val ctx: ReactApplicationContext) : ReactContextBaseJav
     if (a != null) a.startActivity(i) else ctx.startActivity(i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
   }
 
+  // The "waiting for audio" beeps: a soft double beep every 2s in the call's
+  // own audio (earpiece, speaker or headset) while the call's connection is
+  // down, so silence doesn't sound like the other person went quiet.
+  private val waitHandler = Handler(Looper.getMainLooper())
+  private var waitTones: ToneGenerator? = null
+  private val waitBeep =
+      object : Runnable {
+        override fun run() {
+          try {
+            val g = waitTones ?: ToneGenerator(AudioManager.STREAM_VOICE_CALL, 45).also { waitTones = it }
+            g.startTone(ToneGenerator.TONE_PROP_BEEP2, 300)
+          } catch (_: RuntimeException) {
+            // no audio right now; the screen still says what's happening
+          }
+          waitHandler.postDelayed(this, 2000)
+        }
+      }
+
+  @ReactMethod
+  fun waitingTone(on: Boolean) {
+    waitHandler.removeCallbacks(waitBeep)
+    if (on) {
+      waitHandler.post(waitBeep)
+    } else {
+      waitTones?.release()
+      waitTones = null
+    }
+  }
+
   override fun invalidate() {
+    waitingTone(false)
     if (instance == this) instance = null
     super.invalidate()
   }

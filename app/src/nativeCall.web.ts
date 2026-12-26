@@ -16,6 +16,7 @@ const DTMF: Record<string, [number, number]> = {
   '*': [941, 1209], '0': [941, 1336], '#': [941, 1477],
 };
 let audio: AudioContext | null = null;
+let waitTimer: ReturnType<typeof setInterval> | null = null;
 
 const baseTitle = typeof document !== 'undefined' ? document.title : '';
 
@@ -77,6 +78,36 @@ export const nativeCall = {
 
   // The page's own ring stops with ringStop; nothing else rings here.
   ignoreRinging(_id: string) {},
+
+  /** Soft double beeps every 2s while the call's connection is down. */
+  waitingTone(on: boolean) {
+    if (waitTimer) clearInterval(waitTimer);
+    waitTimer = null;
+    if (!on || typeof AudioContext === 'undefined') return;
+    const beep = () => {
+      try {
+        audio ??= new AudioContext();
+        const now = audio.currentTime;
+        for (const start of [0, 0.2]) {
+          const gain = audio.createGain();
+          gain.gain.setValueAtTime(0, now + start);
+          gain.gain.linearRampToValueAtTime(0.05, now + start + 0.01);
+          gain.gain.setValueAtTime(0.05, now + start + 0.1);
+          gain.gain.linearRampToValueAtTime(0, now + start + 0.13);
+          gain.connect(audio.destination);
+          const o = audio.createOscillator();
+          o.frequency.value = 660;
+          o.connect(gain);
+          o.start(now + start);
+          o.stop(now + start + 0.14);
+        }
+      } catch {
+        // no audio; the screen still says what's happening
+      }
+    };
+    beep();
+    waitTimer = setInterval(beep, 2000);
+  },
 
   /** A soft beep for a keypad key: the two DTMF frequencies, quietly. */
   keyTone(key: string) {

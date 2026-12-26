@@ -27,6 +27,11 @@ export const nativeCall = {
     M?.configure(server, token);
   },
 
+  /** Soft beeps every 2s in the call's audio while its connection is down. */
+  waitingTone(on: boolean) {
+    M?.waitingTone?.(on);
+  },
+
   /** The server and token last given to the call service, if any. */
   async savedSession(): Promise<{server: string; token: string} | null> {
     try {
