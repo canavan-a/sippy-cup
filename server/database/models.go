@@ -117,3 +117,19 @@ type Contact struct {
 	Name      string    `json:"name"`
 	UpdatedAt time.Time `json:"updatedAt"`
 }
+
+// Voicemail is our copy of a message left in a VoIP.ms voicemail box.
+type Voicemail struct {
+	ID   string `gorm:"primaryKey" json:"id"`
+	Line string `json:"line"`
+	Key  string `json:"-"`
+	// Peer is the caller (E.164), or "anonymous"; Name their caller ID name.
+	Peer    string `json:"peer"`
+	Name    string `json:"name,omitempty"`
+	Seconds int    `json:"seconds"`
+	// HasAudio: the recording is here and can be played.
+	HasAudio   bool       `json:"hasAudio"`
+	ReceivedAt time.Time  `json:"receivedAt"`
+	ReadAt     *time.Time `json:"readAt,omitempty"`
+	DeletedAt  *time.Time `json:"-"`
+}

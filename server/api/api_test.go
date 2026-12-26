@@ -9,6 +9,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"path/filepath"
 	"sync"
 	"testing"
@@ -206,4 +207,49 @@ func waitFor(t *testing.T, ok func() bool) {
 		time.Sleep(20 * time.Millisecond)
 	}
 	t.Fatal("timed out")
+}
+
+func TestDeleteMessage(t *testing.T) {
+	a, srv, _ := setup(t)
+	tok := login(t, srv)
+	a.TextReceived(line1, "+15185550001", "theirs", "call-1")
+	var sent struct{ Message database.Message }
+	call(t, srv, "POST", "/v1/threads/5185550001", tok, map[string]string{"body": "ours"}, &sent)
+	waitFor(t, func() bool {
+		var m database.Message
+		a.db.First(&m, "id = ?", sent.Message.ID)
+		return m.Status == database.StatusSent
+	})
+	var in database.Message
+	a.db.First(&in, "direction = ?", database.In)
+	md, err := a.storeMedia(in.ID, 0, "image/png", []byte("x"))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if code := call(t, srv, "DELETE", "/v1/messages/"+in.ID, "", nil, nil); code != 401 {
+		t.Fatalf("signed out: %d", code)
+	}
+	if code := call(t, srv, "DELETE", "/v1/messages/"+in.ID, tok, nil, nil); code != 200 {
+		t.Fatalf("delete received: %d", code)
+	}
+	if _, err := os.Stat(filepath.Join(a.mediaDir(), md.ID)); !os.IsNotExist(err) {
+		t.Fatalf("attachment left behind: %v", err)
+	}
+	var thread struct{ Messages []database.Message }
+	call(t, srv, "GET", "/v1/threads/5185550001", tok, nil, &thread)
+	if len(thread.Messages) != 1 || thread.Messages[0].ID != sent.Message.ID {
+		t.Fatalf("after one: %+v", thread.Messages)
+	}
+	// Twice is fine: two apps may delete the same text.
+	for range 2 {
+		if code := call(t, srv, "DELETE", "/v1/messages/"+sent.Message.ID, tok, nil, nil); code != 200 {
+			t.Fatalf("delete sent: %d", code)
+		}
+	}
+	var threads struct{ Threads []threadSummary }
+	call(t, srv, "GET", "/v1/threads", tok, nil, &threads)
+	if len(threads.Threads) != 0 {
+		t.Fatalf("empty conversation still listed: %+v", threads.Threads)
+	}
 }

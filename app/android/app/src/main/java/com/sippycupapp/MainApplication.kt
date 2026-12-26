@@ -19,6 +19,8 @@ class MainApplication : Application(), ReactApplication {
               addAll(Flavor.packages())
               add(DistributionPackage())
               add(CallPackage())
+              add(PicturePackage())
+              add(AudioPackage())
             }
 
         override fun getJSMainModuleName(): String = "index"

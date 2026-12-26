@@ -24,6 +24,10 @@ phones ── VoIP.ms (newyork3) ──SIP over TLS, SRTP── sippy-cup server
     present.
   - With no app open, a call is turned away at once (to the DID's failover,
     e.g. voicemail) and logged as missed.
+- **Voicemail:** the server watches the VoIP.ms voicemail boxes your numbers
+  fail over to (needs the REST API) and keeps its own copy of each message;
+  the app plays, marks and deletes them. Set the DID's Busy, Unreachable and
+  No Answer failovers to the box.
 - **Texts (SMS) both ways over SIP**, split into 160-character parts.
 - **Several numbers (lines)**, each its own sub account, plus contacts
   with names, a call bar to keep using the app during a call, calls on

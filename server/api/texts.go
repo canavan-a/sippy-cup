@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"os"
+	"path/filepath"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -205,6 +207,49 @@ func (a *API) sendText(c *gin.Context) {
 			Updates(map[string]any{"status": m.Status, "error": m.Error}).Error; err != nil {
 			a.log.Error("save text status", "error", err)
 		}
-		a.hub.send(gin.H{"type": "message", "message": m})
+		if a.messageExists(m.ID) {
+			a.hub.send(gin.H{"type": "message", "message": m})
+		}
 	}()
+}
+
+// deleteMessage removes one text, sent or received, with its attachments,
+// here and in every open app. The other person's copy is out of reach: SMS
+// has no unsend.
+func (a *API) deleteMessage(c *gin.Context) {
+	m, err := database.First[database.Message](a.db.Preload("Media").Where("id = ?", c.Param("id")))
+	if err != nil {
+		abort(c, http.StatusInternalServerError, "server error")
+		return
+	}
+	if m == nil { // already gone (deleted in another app, say)
+		c.JSON(http.StatusOK, gin.H{"ok": true})
+		return
+	}
+	err = a.db.Transaction(func(tx *gorm.DB) error {
+		if err := tx.Where("message_id = ?", m.ID).Delete(&database.Media{}).Error; err != nil {
+			return err
+		}
+		return tx.Where("id = ?", m.ID).Delete(&database.Message{}).Error
+	})
+	if err != nil {
+		a.log.Error("delete text", "error", err)
+		abort(c, http.StatusInternalServerError, "server error")
+		return
+	}
+	for _, md := range m.Media {
+		if err := os.Remove(filepath.Join(a.mediaDir(), md.ID)); err != nil && !errors.Is(err, os.ErrNotExist) {
+			a.log.Warn("delete attachment", "error", err)
+		}
+	}
+	a.hub.send(gin.H{"type": "deleted", "message": gin.H{"id": m.ID, "line": m.Line, "peer": m.Peer}})
+	c.JSON(http.StatusOK, gin.H{"ok": true})
+}
+
+// messageExists tells background work whether its text was deleted meanwhile,
+// so finishing doesn't bring it back in the apps.
+func (a *API) messageExists(id string) bool {
+	var n int64
+	a.db.Model(&database.Message{}).Where("id = ?", id).Count(&n)
+	return n > 0
 }

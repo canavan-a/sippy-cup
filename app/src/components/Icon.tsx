@@ -4,11 +4,13 @@ import {
   ChevronDown,
   ChevronLeft,
   Delete,
+  Download,
   Grid3x3,
   Image as ImageIcon,
   LucideIcon,
   MessageSquare,
   Mic,
+  Pause,
   Pencil,
   MicOff,
   Phone,
@@ -16,9 +18,12 @@ import {
   PhoneMissed,
   PhoneOff,
   PhoneOutgoing,
+  Play,
   Plus,
   Send,
   Settings,
+  Trash2,
+  Voicemail,
   Volume2,
   X,
 } from 'lucide-react-native';
@@ -45,10 +50,20 @@ export type IconName =
   | 'close'
   | 'check'
   | 'backspace'
-  | 'edit';
+  | 'edit'
+  | 'download'
+  | 'trash'
+  | 'play'
+  | 'pause'
+  | 'voicemail';
 
 const ICONS: Record<IconName, LucideIcon> = {
   edit: Pencil,
+  download: Download,
+  trash: Trash2,
+  play: Play,
+  pause: Pause,
+  voicemail: Voicemail,
   gear: Settings,
   back: ChevronLeft,
   'chevron-down': ChevronDown,

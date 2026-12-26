@@ -66,6 +66,24 @@ export interface Call {
   reason?: string;
 }
 
+/** A message a caller left. */
+export interface Voicemail {
+  id: string;
+  line: string;
+  peer: string; // E.164, or "anonymous"
+  name?: string; // from caller ID
+  seconds: number;
+  hasAudio: boolean; // false while the server is still getting it
+  receivedAt: string;
+  readAt?: string;
+}
+
+/** on: a VoIP.ms voicemail box is set up for one of our numbers. */
+export interface Voicemails {
+  on: boolean;
+  voicemails: Voicemail[];
+}
+
 // A name we gave a number.
 export interface Contact {
   number: string;
@@ -80,7 +98,9 @@ export interface RtcConfig {
 export type ServerEvent =
   | {type: 'status'; lines: Line[]}
   | {type: 'message'; message: Message}
+  | {type: 'deleted'; message: Pick<Message, 'id' | 'line' | 'peer'>}
   | {type: 'call'; call: Call}
+  | ({type: 'voicemails'} & Voicemails)
   | {type: 'contacts'; contacts: Contact[]};
 
 export class ApiError extends Error {
@@ -134,6 +154,8 @@ export function makeApi(server: string, token: string) {
       ),
     mediaUrl: (id: string) => `${server}/v1/media/${encodeURIComponent(id)}?token=${encodeURIComponent(token)}`,
     markRead: (line: string, p: string) => request(server, `/v1/threads/${peer(p)}/read${on(line)}`, token, {method: 'POST'}),
+    // Ours only: a text can't be taken back from the other person's phone.
+    deleteMessage: (id: string) => request(server, `/v1/messages/${encodeURIComponent(id)}`, token, {method: 'DELETE'}),
     calls: () => request<{calls: Call[]}>(server, '/v1/calls', token).then(r => r.calls),
     rtc: () => request<RtcConfig>(server, '/v1/rtc', token),
     dial: (line: string, to: string, sdp: string) =>
@@ -142,6 +164,10 @@ export function makeApi(server: string, token: string) {
       request<{call: Call; sdp: string}>(server, `/v1/calls/${id}/answer`, token, {method: 'POST', body: {sdp}}),
     hangup: (id: string) => request(server, `/v1/calls/${id}/hangup`, token, {method: 'POST', body: {}}),
     dtmf: (id: string, key: string) => request(server, `/v1/calls/${id}/dtmf`, token, {method: 'POST', body: {key}}),
+    voicemails: () => request<Voicemails>(server, '/v1/voicemails', token),
+    voicemailUrl: (id: string) => `${server}/v1/voicemails/${encodeURIComponent(id)}/audio?token=${encodeURIComponent(token)}`,
+    readVoicemail: (id: string, read: boolean) => request(server, `/v1/voicemails/${encodeURIComponent(id)}/read`, token, {method: 'POST', body: {read}}),
+    deleteVoicemail: (id: string) => request(server, `/v1/voicemails/${encodeURIComponent(id)}`, token, {method: 'DELETE'}),
     contacts: () => request<{contacts: Contact[]}>(server, '/v1/contacts', token).then(r => r.contacts),
     // An empty name forgets the number.
     setContact: (p: string, name: string) =>
