@@ -3,7 +3,7 @@ import {Pressable, StyleSheet, Text, View} from 'react-native';
 
 import FromLine from '../components/FromLine';
 import {Icon} from '../components/Icon';
-import {formatNumber, toCallable} from '../format';
+import {formatNumber, toE164} from '../format';
 import {useSendingLine} from '../lines';
 import {nativeCall} from '../nativeCall';
 import {phone} from '../phone';
@@ -31,7 +31,7 @@ export default function KeypadScreen(): React.JSX.Element {
   const [line, setLine] = useState<string | null>(null);
   const from = line ?? def;
   const [number, setNumber] = useState('');
-  const callable = toCallable(number);
+  const e164 = toE164(number);
 
   return (
     <View style={styles.root}>
@@ -40,7 +40,7 @@ export default function KeypadScreen(): React.JSX.Element {
       </View>
       <View style={styles.pad}>
         <Text style={[styles.number, {color: t.text}]} numberOfLines={1} selectable>
-          {number ? (callable ? formatNumber(callable) : number) : ' '}
+          {number ? (e164 ? formatNumber(e164) : number) : ' '}
         </Text>
         <View style={styles.keys}>
           {KEYS.map(([k, sub]) => (
@@ -61,9 +61,9 @@ export default function KeypadScreen(): React.JSX.Element {
           <Pressable
             accessibilityRole="button"
             accessibilityLabel="Call"
-            disabled={!callable || !from}
-            onPress={() => callable && from && phone.dial(callable, from)}
-            style={({pressed}) => [styles.call, {backgroundColor: t.success, opacity: !callable ? 0.45 : pressed ? 0.85 : 1}]}>
+            disabled={!e164 || !from}
+            onPress={() => e164 && from && phone.dial(e164, from)}
+            style={({pressed}) => [styles.call, {backgroundColor: t.success, opacity: !e164 ? 0.45 : pressed ? 0.85 : 1}]}>
             <Icon name="phone" size={28} color="#fff" />
           </Pressable>
           <Pressable

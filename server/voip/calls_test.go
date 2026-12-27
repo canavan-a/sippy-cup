@@ -205,30 +205,6 @@ func TestOutboundCall(t *testing.T) {
 	}
 }
 
-// 911 goes out as is, not as an 11-digit number.
-func TestDialEmergency(t *testing.T) {
-	invites := make(chan string, 2)
-	f := newFake(t, func(f *fakeVoIPms) {
-		f.srv.OnInvite(func(req *sip.Request, tx sip.ServerTransaction) {
-			if !f.authorizedAs(req, tx, "Proxy") {
-				return
-			}
-			invites <- req.Recipient.User
-			_ = tx.Respond(sip.NewResponseFromRequest(req, 486, "Busy Here", nil))
-		})
-	})
-	l, states := startLine(t, f, testPass)
-	waitState(t, states, "registered")
-	c, err := l.Dial("911", []byte(ourSDP), nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	waitDone(t, c, "busy")
-	if got := <-invites; got != "911" {
-		t.Fatalf("INVITE to %q", got)
-	}
-}
-
 func TestDialFailure(t *testing.T) {
 	f := newFake(t, func(f *fakeVoIPms) {
 		f.srv.OnInvite(func(req *sip.Request, tx sip.ServerTransaction) {

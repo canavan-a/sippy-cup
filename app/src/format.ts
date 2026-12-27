@@ -14,11 +14,6 @@ export function toE164(input: string): string | null {
   return `+1${d}`;
 }
 
-// What the user typed → a number to call: toE164, or 911 as it is.
-export function toCallable(input: string): string | null {
-  return input.trim() === '911' ? '911' : toE164(input);
-}
-
 // A time for a list: "2:14 PM" today, "Mon" this week, else "Dec 3".
 export function shortTime(iso: string): string {
   const t = new Date(iso);

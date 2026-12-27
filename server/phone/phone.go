@@ -33,17 +33,6 @@ func Normalize(s string) (string, bool) {
 	return "+1" + string(d), true
 }
 
-// Emergency is the one short number that can be called (never texted).
-const Emergency = "911"
-
-// Callable is Normalize for a number to call: it takes 911 too.
-func Callable(s string) (string, bool) {
-	if strings.TrimSpace(s) == Emergency {
-		return Emergency, true
-	}
-	return Normalize(s)
-}
-
 // Dial is how VoIP.ms wants a normalized number: 1 + 10 digits, which works
-// in both its North American and international dialing modes. 911 stays 911.
+// in both its North American and international dialing modes.
 func Dial(e164 string) string { return strings.TrimPrefix(e164, "+") }

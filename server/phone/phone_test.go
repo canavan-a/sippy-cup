@@ -23,19 +23,3 @@ func TestNormalize(t *testing.T) {
 		t.Error("Dial")
 	}
 }
-
-func TestCallable(t *testing.T) {
-	for in, want := range map[string]string{"911": "911", " 911 ": "911", "518-595-3475": "+15185953475"} {
-		if got, ok := Callable(in); !ok || got != want {
-			t.Errorf("Callable(%q) = %q, %v; want %q", in, got, ok, want)
-		}
-	}
-	for _, in := range []string{"", "91", "9111", "1911", "+911", "411", "5551234"} {
-		if got, ok := Callable(in); ok {
-			t.Errorf("Callable(%q) = %q; want rejected", in, got)
-		}
-	}
-	if Dial(Emergency) != "911" {
-		t.Error("Dial(911)")
-	}
-}

@@ -250,7 +250,7 @@ func (a *API) dial(c *gin.Context) {
 		abort(c, http.StatusBadRequest, "bad json")
 		return
 	}
-	to, ok := phone.Callable(body.To)
+	to, ok := phone.Normalize(body.To)
 	if !ok {
 		abort(c, http.StatusBadRequest, "that isn't a US or Canadian number")
 		return
