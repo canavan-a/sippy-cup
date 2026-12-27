@@ -129,7 +129,8 @@ elsewhere and announces theirs: `SIPPYCUP_WEBRTC_PORT=20200` with
 account, DID and password files, `sip.transport` (`"tls"` for encrypted SIP
 and SRTP), plus optional `media.*` (RTP ports, `rtpPublicPort` for a Super
 Matrix range, public IP, STUN, the built-in TURN relay) and `voipms.*` (API
-user and password, webhook secret). Secrets are only ever paths to files,
+user and password, webhook secret). More numbers go in `extraLines` (name, sub
+account, DID and password file each). Secrets are only ever paths to files,
 read through systemd credentials. `openFirewall` opens SIP, the WebRTC port
 and (with TURN) the relay's TCP port.
 

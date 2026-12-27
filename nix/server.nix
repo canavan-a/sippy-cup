@@ -14,6 +14,8 @@ let
   npmCache = "/var/cache/sippycup-npm";
   webDir = "${stateDir}/web";
   portOf = a: lib.toInt (lib.last (lib.splitString ":" a));
+  # extraLines as lines 2, 3, ...: { n, line } (sip is line 1).
+  extraLines = lib.imap0 (i: line: { n = i + 2; inherit line; }) cfg.extraLines;
 in
 {
   options.services.sippycup = {
@@ -36,6 +38,12 @@ in
     };
 
     sip = {
+      name = lib.mkOption {
+        type = lib.types.nullOr lib.types.str;
+        default = null;
+        example = "Home";
+        description = "What the app calls this number, to tell it from the extraLines.";
+      };
       server = lib.mkOption {
         type = lib.types.str;
         default = "newyork3.voip.ms";
@@ -73,6 +81,40 @@ in
           VoIP.ms then refuses plain SIP and RTP.
         '';
       };
+    };
+
+    extraLines = lib.mkOption {
+      default = [ ];
+      description = ''
+        More numbers, up to 8. Each needs its own VoIP.ms sub account, with the
+        DID's routing, SMS and caller ID pointed at it in the portal. The SIP
+        server and transport are those of `sip`, and each line listens on the
+        next port up from sip.listen. Line numbers follow the list's order.
+      '';
+      type = lib.types.listOf (lib.types.submodule {
+        options = {
+          name = lib.mkOption {
+            type = lib.types.str;
+            example = "Work";
+            description = "What the app calls this number.";
+          };
+          user = lib.mkOption {
+            type = lib.types.str;
+            example = "592487_work";
+            description = "The VoIP.ms sub account.";
+          };
+          passwordFile = lib.mkOption {
+            type = lib.types.str;
+            example = "/run/secrets/sippycup-sip-work";
+            description = "File holding the sub account's SIP password (runtime path, as a string).";
+          };
+          did = lib.mkOption {
+            type = lib.types.str;
+            example = "+15185550100";
+            description = "The number (DID) routed to the sub account.";
+          };
+        };
+      });
     };
 
     media = {
@@ -220,10 +262,14 @@ in
       "d ${npmCache} 0755 root root -"
     ];
 
-    networking.firewall.allowedUDPPorts = lib.mkIf cfg.openFirewall [ (portOf cfg.sip.listen) cfg.media.webrtcPort ];
+    networking.firewall.allowedUDPPorts = lib.mkIf cfg.openFirewall
+      ([ (portOf cfg.sip.listen) cfg.media.webrtcPort ] ++ map (l: portOf cfg.sip.listen + l.n - 1) extraLines);
     networking.firewall.allowedTCPPorts = lib.mkIf (cfg.openFirewall && cfg.media.turn.host != null) [ cfg.media.turn.listenPort ];
 
     assertions = [{
+      assertion = lib.length cfg.extraLines <= 8;
+      message = "services.sippycup.extraLines: the server takes 9 lines in all, so at most 8 here.";
+    } {
       assertion = cfg.media.turn.host == null || cfg.media.publicIP != null;
       message = "services.sippycup.media.turn.host needs media.publicIP: the relay may only reach this server's audio port there.";
     } {
@@ -296,7 +342,14 @@ in
         SIPPYCUP_RTP_PORTS = cfg.media.rtpPorts;
         SIPPYCUP_WEBRTC_PORT = toString cfg.media.webrtcPort;
         SIPPYCUP_STUN = cfg.media.stun;
-      } // lib.optionalAttrs (cfg.media.publicIP != null) {
+      } // lib.optionalAttrs (cfg.sip.name != null) {
+        SIPPYCUP_LINE1_NAME = cfg.sip.name;
+      } // lib.mergeAttrsList (map ({ n, line }: {
+        "SIPPYCUP_LINE${toString n}_NAME" = line.name;
+        "SIPPYCUP_LINE${toString n}_DID" = line.did;
+        "SIPPYCUP_LINE${toString n}_SIP_USER" = line.user;
+        "SIPPYCUP_LINE${toString n}_SIP_PASSWORD_FILE" = "%d/sip-password-${toString n}";
+      }) extraLines) // lib.optionalAttrs (cfg.media.publicIP != null) {
         SIPPYCUP_PUBLIC_IP = cfg.media.publicIP;
       } // lib.optionalAttrs (cfg.media.webrtcPublicPort != null) {
         SIPPYCUP_WEBRTC_PUBLIC_PORT = toString cfg.media.webrtcPublicPort;
@@ -329,6 +382,7 @@ in
           "root-password:${cfg.rootPasswordFile}"
           "sip-password:${cfg.sip.passwordFile}"
         ]
+        ++ map ({ n, line }: "sip-password-${toString n}:${line.passwordFile}") extraLines
         ++ lib.optional (cfg.media.turn.secretFile != null) "turn-secret:${cfg.media.turn.secretFile}"
         ++ lib.optional (cfg.voipms.apiUserFile != null) "api-user:${cfg.voipms.apiUserFile}"
         ++ lib.optional (cfg.voipms.apiPasswordFile != null) "api-password:${cfg.voipms.apiPasswordFile}"
