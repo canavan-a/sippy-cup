@@ -37,7 +37,7 @@ export default function ContactScreen({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const callable = peer.startsWith('+');
-  const number = callable ? formatNumber(peer) : 'Unknown caller';
+  const number = peer === 'anonymous' ? 'Unknown caller' : formatNumber(peer);
 
   const edit = () => {
     setDraft(name ?? '');

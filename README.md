@@ -123,13 +123,22 @@ elsewhere and announces theirs: `SIPPYCUP_WEBRTC_PORT=20200` with
 `SIPPYCUP_WEBRTC_PUBLIC_PORT=10200`, and TURN on `SIPPYCUP_TURN_LISTEN=:15349`
 (the bridges then lead to 127.0.0.1:20200 and :15349).
 
+## Emergency calls
+
+The Dial tab can call 911 from the number picked above the keypad. Turn on
+Emergency Services for each number in the VoIP.ms portal first (that is the
+address sent to the dispatcher), and check a line by calling 1-555-555-0911,
+which reads back its caller ID. Don't rely on this alone: it needs the app's
+internet, the server and VoIP.ms all up. Use the phone's own dialer when you can.
+
 ## Deploying
 
 `nixosModules.default` (`services.sippycup`, see `nix/server.nix`): the sub
 account, DID and password files, `sip.transport` (`"tls"` for encrypted SIP
 and SRTP), plus optional `media.*` (RTP ports, `rtpPublicPort` for a Super
 Matrix range, public IP, STUN, the built-in TURN relay) and `voipms.*` (API
-user and password, webhook secret). Secrets are only ever paths to files,
+user and password, webhook secret). More numbers go in `extraLines` (name, sub
+account, DID and password file each). Secrets are only ever paths to files,
 read through systemd credentials. `openFirewall` opens SIP, the WebRTC port
 and (with TURN) the relay's TCP port.
 
