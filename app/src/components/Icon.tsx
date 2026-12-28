@@ -3,6 +3,7 @@ import {
   Check,
   ChevronDown,
   ChevronLeft,
+  CircleDot,
   Delete,
   Download,
   Grid3x3,
@@ -55,7 +56,8 @@ export type IconName =
   | 'trash'
   | 'play'
   | 'pause'
-  | 'voicemail';
+  | 'voicemail'
+  | 'record';
 
 const ICONS: Record<IconName, LucideIcon> = {
   edit: Pencil,
@@ -64,6 +66,7 @@ const ICONS: Record<IconName, LucideIcon> = {
   play: Play,
   pause: Pause,
   voicemail: Voicemail,
+  record: CircleDot,
   gear: Settings,
   back: ChevronLeft,
   'chevron-down': ChevronDown,

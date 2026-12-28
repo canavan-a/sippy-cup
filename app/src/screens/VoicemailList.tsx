@@ -1,21 +1,15 @@
 // The Voicemail tab: messages newest first. Tapping one opens it in place
 // and plays it, with a bar to jump around and what you can do about it.
-import React, {useEffect, useMemo, useRef, useState} from 'react';
-import {ActivityIndicator, FlatList, Pressable, StyleSheet, Text, View} from 'react-native';
+import React, {useMemo, useState} from 'react';
+import {FlatList, Pressable, StyleSheet, Text, View} from 'react-native';
 
 import {Voicemail} from '../api';
-import {audio, AudioStatus} from '../audio';
-import {Icon, IconName} from '../components/Icon';
+import {Action, clock, PlayerControls, usePlayer} from '../components/Player';
 import {Avatar, Empty, Sheet, SheetRow} from '../components/ui';
 import {formatNumber, shortTime} from '../format';
-import {phone, usePhone} from '../phone';
+import {phone} from '../phone';
 import {store, ThreadRef, useStore} from '../store';
 import {Theme, useTheme} from '../theme';
-
-const clock = (ms: number) => {
-  const s = Math.max(0, Math.round(ms / 1000));
-  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
-};
 
 export default function VoicemailList({voicemails, lineLabel, onText}: {
   voicemails: Voicemail[];
@@ -27,89 +21,24 @@ export default function VoicemailList({voicemails, lineLabel, onText}: {
   const styles = useMemo(() => makeStyles(t), [t]);
   const on = useStore(s => s.voicemailOn);
   const contacts = useStore(s => s.contacts);
-  const inCall = usePhone().phase !== 'idle';
   const [openId, setOpenId] = useState<string | null>(null);
-  const [status, setStatus] = useState<AudioStatus | null>(null);
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState('');
   const [deleting, setDeleting] = useState<Voicemail | null>(null);
-  // Which start() is the latest: an earlier one's outcome no longer matters.
-  const turn = useRef(0);
+  const player = usePlayer();
+  const {stop, run, error, status, loading} = player;
 
-  const stop = () => {
-    turn.current++;
-    audio.stop();
-    setStatus(null);
-    setLoading(false);
-  };
-
-  // Leaving the tab stops it, and so does any call.
-  useEffect(() => stop, []);
-  useEffect(() => {
-    if (inCall) stop();
-  }, [inCall]);
-
-  // Follow the player while something is loaded.
-  const loaded = !!status;
-  useEffect(() => {
-    if (!loaded) return;
-    const mine = turn.current;
-    const timer = setInterval(() => {
-      void audio.status().then(s => {
-        if (mine === turn.current) setStatus(s);
-      });
-    }, 250);
-    return () => clearInterval(timer);
-  }, [loaded, openId]);
-
-  const run = (p: Promise<unknown>) => void p.catch(e => setError(e?.message ?? String(e)));
-
-  const play = async (v: Voicemail) => {
-    if (!v.hasAudio || inCall) return;
-    stop();
-    const mine = turn.current;
-    setError('');
-    setLoading(true);
-    try {
-      await audio.start(store.voicemailUrl(v.id));
-      if (mine !== turn.current) return;
-      setStatus({position: 0, duration: v.seconds * 1000, playing: true, ended: false});
-      if (!v.readAt) run(store.readVoicemail(v.id, true));
-    } catch (e: any) {
-      if (mine === turn.current) setError(`Couldn't play it: ${e?.message ?? e}`);
-    } finally {
-      if (mine === turn.current) setLoading(false);
-    }
-  };
-
-  const toggle = (v: Voicemail) => {
-    if (loading) return;
-    if (!status) void play(v);
-    else if (status.playing) {
-      audio.pause();
-      setStatus({...status, playing: false});
-    } else {
-      if (status.ended) audio.seek(0);
-      audio.resume();
-      setStatus({...status, playing: true, ended: false, position: status.ended ? 0 : status.position});
-    }
-  };
-
-  const seek = (ms: number) => {
-    if (!status) return;
-    audio.seek(ms);
-    setStatus({...status, position: ms, ended: false});
+  const play = (v: Voicemail) => {
+    if (v.hasAudio) void player.play(store.voicemailUrl(v.id), v.seconds, () => !v.readAt && run(store.readVoicemail(v.id, true)));
   };
 
   const open = (v: Voicemail) => {
     stop();
-    setError('');
+    player.setError('');
     if (openId === v.id) {
       setOpenId(null);
       return;
     }
     setOpenId(v.id);
-    void play(v);
+    play(v);
   };
 
   const who = (v: Voicemail) => contacts[v.peer] ?? (v.peer === 'anonymous' ? 'Unknown caller' : v.name || formatNumber(v.peer));
@@ -132,7 +61,6 @@ export default function VoicemailList({voicemails, lineLabel, onText}: {
           const unread = !v.readAt;
           const isOpen = openId === v.id;
           const label = lineLabel(v.line);
-          const duration = status?.duration || v.seconds * 1000;
           return (
             <View style={[unread && styles.unread, isOpen && styles.open]}>
               <Pressable style={({pressed}) => [styles.row, pressed && styles.pressed]} onPress={() => open(v)} accessibilityRole="button" accessibilityState={{expanded: isOpen}}>
@@ -153,14 +81,7 @@ export default function VoicemailList({voicemails, lineLabel, onText}: {
               {isOpen ? (
                 <View style={styles.player}>
                   {v.hasAudio ? (
-                    <View style={styles.controls}>
-                      <Pressable style={styles.play} onPress={() => toggle(v)} disabled={inCall} accessibilityRole="button" accessibilityLabel={status?.playing ? 'Pause' : 'Play'}>
-                        {loading ? <ActivityIndicator size="small" color={t.primaryText} /> : <Icon name={status?.playing ? 'pause' : 'play'} size={18} color={t.primaryText} />}
-                      </Pressable>
-                      <Text style={styles.clock}>{clock(status?.position ?? 0)}</Text>
-                      <SeekBar at={status && duration ? status.position / duration : 0} onSeek={share => seek(share * duration)} t={t} />
-                      <Text style={styles.clock}>{clock(duration)}</Text>
-                    </View>
+                    <PlayerControls player={player} seconds={v.seconds} onPlay={() => play(v)} t={t} />
                   ) : (
                     <Text style={styles.detail}>Still getting the recording from VoIP.ms…</Text>
                   )}
@@ -201,56 +122,6 @@ export default function VoicemailList({voicemails, lineLabel, onText}: {
   );
 }
 
-/** Tap or drag along it to jump. */
-function SeekBar({at, onSeek, t}: {at: number; onSeek: (share: number) => void; t: Theme}) {
-  const bar = useRef<View>(null);
-  const box = useRef({x: 0, w: 0});
-  const to = (pageX: number) => {
-    const {x, w} = box.current;
-    if (w) onSeek(Math.min(1, Math.max(0, (pageX - x) / w)));
-  };
-  const share = Math.min(1, Math.max(0, at));
-  return (
-    <View
-      ref={bar}
-      style={seekStyles.hit}
-      accessibilityRole="progressbar"
-      onStartShouldSetResponder={() => true}
-      onMoveShouldSetResponder={() => true}
-      onResponderTerminationRequest={() => false}
-      onResponderGrant={e => {
-        const {pageX} = e.nativeEvent;
-        // Measured on touch: the list scrolls, and the window can resize.
-        bar.current?.measureInWindow((x, _y, w) => {
-          box.current = {x, w};
-          to(pageX);
-        });
-      }}
-      onResponderMove={e => to(e.nativeEvent.pageX)}>
-      <View pointerEvents="none" style={[seekStyles.track, {backgroundColor: t.border}]}>
-        <View style={[seekStyles.fill, {backgroundColor: t.primary, width: `${share * 100}%`}]} />
-      </View>
-    </View>
-  );
-}
-
-function Action({icon, label, onPress, color, t}: {icon: IconName; label: string; onPress: () => void; color?: string; t: Theme}) {
-  return (
-    <Pressable style={({pressed}) => [seekStyles.action, pressed && {opacity: 0.6}]} onPress={onPress} accessibilityRole="button" accessibilityLabel={label}>
-      <Icon name={icon} size={18} color={color ?? t.text} />
-      <Text style={[seekStyles.actionText, {color: color ?? t.textMuted}]}>{label}</Text>
-    </Pressable>
-  );
-}
-
-const seekStyles = StyleSheet.create({
-  hit: {flex: 1, height: 32, justifyContent: 'center'},
-  track: {height: 4, borderRadius: 2, overflow: 'hidden'},
-  fill: {height: 4},
-  action: {alignItems: 'center', gap: 4, minWidth: 64, paddingVertical: 6},
-  actionText: {fontSize: 11, fontWeight: '600'},
-});
-
 function makeStyles(t: Theme) {
   return StyleSheet.create({
     listContent: {paddingBottom: 24},
@@ -268,9 +139,6 @@ function makeStyles(t: Theme) {
     detail: {fontSize: 13, color: t.textMuted, marginTop: 3},
     dot: {width: 8, height: 8, borderRadius: 4, backgroundColor: t.primary},
     player: {paddingHorizontal: 16, paddingBottom: 12, gap: 8},
-    controls: {flexDirection: 'row', alignItems: 'center', gap: 10},
-    play: {width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center', backgroundColor: t.primary},
-    clock: {fontSize: 12, color: t.textMuted, fontVariant: ['tabular-nums'], minWidth: 30, textAlign: 'center'},
     error: {fontSize: 13, color: t.danger},
     actions: {flexDirection: 'row', justifyContent: 'space-around'},
   });

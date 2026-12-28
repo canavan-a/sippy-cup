@@ -75,6 +75,8 @@ type Call struct {
 	AnsweredAt *time.Time `json:"answeredAt,omitempty"`
 	EndedAt    *time.Time `json:"endedAt,omitempty"`
 	Reason     string     `json:"reason,omitempty"`
+	// Recording: it's being recorded right now.
+	Recording bool `gorm:"-" json:"recording,omitempty"`
 }
 
 // First is q.First that returns (nil, nil) when there's no row.
@@ -116,6 +118,20 @@ type Contact struct {
 	Number    string    `gorm:"primaryKey" json:"number"`
 	Name      string    `json:"name"`
 	UpdatedAt time.Time `json:"updatedAt"`
+}
+
+// Recording is a call, or part of one, that someone chose to record. The
+// audio is a file named ID.wav under the data dir's recordings/ folder.
+type Recording struct {
+	ID        string    `gorm:"primaryKey" json:"id"`
+	CallID    string    `json:"callId"`
+	Line      string    `json:"line"`
+	Direction string    `json:"direction"`
+	Peer      string    `json:"peer"`
+	Seconds   int       `json:"seconds"`
+	StartedAt time.Time `json:"startedAt"`
+	// Done: it has ended and can be played.
+	Done bool `json:"-"`
 }
 
 // Voicemail is our copy of a message left in a VoIP.ms voicemail box.

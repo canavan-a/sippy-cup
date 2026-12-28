@@ -30,6 +30,7 @@ import (
 //	POST /v1/calls/:id/reconnect    {sdp}       → {sdp}        same call, new network (an ICE restart offer)
 //	POST /v1/calls/:id/hangup                                  decline / cancel / hang up
 //	POST /v1/calls/:id/dtmf         {key}
+//	POST /v1/calls/:id/record       {on}                       record it, or stop (recordings.go)
 //	GET  /v1/rtc                    → {iceServers}
 
 type liveCall struct {
@@ -40,6 +41,11 @@ type liveCall struct {
 	bridge *media.Bridge
 	taken  bool // an app answered (or is answering) it
 	start  sync.Once
+
+	recMu     sync.Mutex // held while a recording starts or stops
+	recorder  *media.Recorder
+	recording database.Recording
+	over      bool // no more recordings
 }
 
 func (a *API) live(id string) *liveCall {
@@ -124,6 +130,7 @@ func (a *API) followCall(lc *liveCall) {
 	if b != nil {
 		b.Close()
 	}
+	a.endRecording(lc)
 	a.saveCall(lc, map[string]any{"status": status, "ended_at": now, "reason": reason})
 	a.callsMu.Lock()
 	delete(a.liveCalls, lc.rec.ID)

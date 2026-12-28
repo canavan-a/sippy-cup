@@ -28,6 +28,11 @@ phones ── VoIP.ms (newyork3) ──SIP over TLS, SRTP── sippy-cup server
   fail over to (needs the REST API) and keeps its own copy of each message;
   the app plays, marks and deletes them. Set the DID's Busy, Unreachable and
   No Answer failovers to the box.
+- **Call recordings:** tap Record during a call and the server records both
+  sides (from then on; tap again to stop) as a WAV file in its data dir,
+  about 58 MB an hour. The Recordings tab plays and deletes them. Nothing is
+  recorded unless you ask, and nothing is announced on the call: getting
+  everyone's consent, where the law wants it, is up to you.
 - **Texts (SMS) both ways over SIP**, split into 160-character parts.
 - **Several numbers (lines)**, each its own sub account, plus contacts
   with names, a call bar to keep using the app during a call, calls on

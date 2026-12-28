@@ -117,6 +117,14 @@ export default function InCallScreen(): React.JSX.Element | null {
           </View>
         ) : null}
         <Text style={[styles.status, {color: t.text}]}>{status}</Text>
+        {call.recording ? (
+          <View style={styles.recording}>
+            <View style={[styles.recordDot, {backgroundColor: t.danger}]} />
+            <Text style={{color: t.textMuted, fontSize: 13}}>Recording. They aren't told, so make sure they agree.</Text>
+          </View>
+        ) : call.recordError ? (
+          <Text style={{color: t.danger, fontSize: 13}}>{call.recordError}</Text>
+        ) : null}
         {keypad && typed ? <Text style={[styles.typed, {color: t.textMuted}]}>{typed}</Text> : null}
       </View>
 
@@ -148,6 +156,7 @@ export default function InCallScreen(): React.JSX.Element | null {
           <View style={styles.row}>
             <Round t={t} icon={call.muted ? 'mic-off' : 'mic'} label={call.muted ? 'Unmute' : 'Mute'} on={call.muted} onPress={phone.toggleMute} />
             <Round t={t} icon="keypad" label={keypad ? 'Hide keys' : 'Keypad'} on={keypad} disabled={call.phase !== 'active'} onPress={() => setKeypad(k => !k)} />
+            <Round t={t} icon="record" label={call.recording ? 'Stop rec' : 'Record'} on={call.recording} disabled={call.phase !== 'active'} onPress={() => void phone.toggleRecord()} />
             {nativeCall.canChooseSpeaker ? <Round t={t} icon="speaker" label="Speaker" on={call.speaker} onPress={phone.toggleSpeaker} /> : null}
           </View>
           <Round t={t} icon="phone-off" label="Hang up" color={t.danger} onPress={() => phone.hangup()} big />
@@ -171,6 +180,8 @@ const styles = StyleSheet.create({
   roundBtn: {alignItems: 'center', justifyContent: 'center'},
   peer: {fontSize: 30, fontWeight: '600'},
   status: {fontSize: 17},
+  recording: {flexDirection: 'row', alignItems: 'center', gap: 6},
+  recordDot: {width: 8, height: 8, borderRadius: 4},
   typed: {fontSize: 20, letterSpacing: 2},
   controls: {alignItems: 'center', gap: 20},
   row: {flexDirection: 'row', gap: 14},

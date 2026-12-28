@@ -1,6 +1,6 @@
 // The main screen, laid out like super-chat's room list: conversations (or
 // the call log) newest first, each row with an avatar. Everything you do is
-// in the top bar (Texts / Calls / Voicemail, the number, Dial, new text, settings): no
+// in the top bar (Texts / Calls / Voicemail / Recordings, the number, Dial, new text, settings): no
 // bottom bar, no floating buttons, no dividers.
 import React, {useMemo} from 'react';
 import {FlatList, Pressable, StyleSheet, Text, useWindowDimensions, View} from 'react-native';
@@ -9,6 +9,7 @@ import {Call, ThreadSummary} from '../api';
 import CallReadiness from '../components/CallReadiness';
 import {Icon, IconName} from '../components/Icon';
 import KeypadScreen from './KeypadScreen';
+import RecordingList from './RecordingList';
 import VoicemailList from './VoicemailList';
 import LineSelect from '../components/LineSelect';
 import {Wordmark} from '../components/Logo';
@@ -20,7 +21,7 @@ import {ThreadRef, useStore} from '../store';
 import {Theme, useTheme} from '../theme';
 import {updates, useUpdates} from '../updates';
 
-export type HomeTab = 'texts' | 'calls' | 'voicemail' | 'dial';
+export type HomeTab = 'texts' | 'calls' | 'voicemail' | 'recordings' | 'dial';
 
 export default function HomeScreen({
   tab,
@@ -44,6 +45,7 @@ export default function HomeScreen({
   const allThreads = useStore(s => s.threads);
   const allCalls = useStore(s => s.calls);
   const allVoicemails = useStore(s => s.voicemails);
+  const allRecordings = useStore(s => s.recordings);
   const contacts = useStore(s => s.contacts);
   const selected = useSelectedLine();
   const update = useUpdates();
@@ -55,6 +57,7 @@ export default function HomeScreen({
   const threads = selected === ALL ? allThreads : allThreads.filter(th => th.line === selected);
   const calls = selected === ALL ? allCalls : allCalls.filter(c => c.line === selected);
   const voicemails = selected === ALL ? allVoicemails : allVoicemails.filter(v => v.line === selected);
+  const recordings = selected === ALL ? allRecordings : allRecordings.filter(r => r.line === selected);
   const unreadTexts = threads.reduce((n, th) => n + th.unread, 0);
 
   // The lines in view that aren't up.
@@ -103,6 +106,8 @@ export default function HomeScreen({
         <KeypadScreen />
       ) : tab === 'voicemail' ? (
         <VoicemailList voicemails={voicemails} lineLabel={line => (many && selected === ALL ? lineName(lines, line) : '')} onText={onOpen} />
+      ) : tab === 'recordings' ? (
+        <RecordingList recordings={recordings} lineLabel={line => (many && selected === ALL ? lineName(lines, line) : '')} onText={onOpen} />
       ) : tab === 'texts' ? (
         <FlatList
           data={threads}
@@ -134,13 +139,14 @@ export default function HomeScreen({
         />
       )}
 
-      {/* Along the bottom: four plain icons. */}
+      {/* Along the bottom: five plain icons. */}
       <View style={styles.bottom} accessibilityRole="tablist">
         {(
           [
             ['texts', 'message', 'Texts', unreadTexts > 0],
             ['calls', 'phone', 'Calls', false],
             ['voicemail', 'voicemail', 'Voicemail', voicemails.some(v => !v.readAt)],
+            ['recordings', 'record', 'Recordings', false],
             ['dial', 'keypad', 'Dial', false],
           ] as const
         ).map(([k, icon, label, dot]) => {

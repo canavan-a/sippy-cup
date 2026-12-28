@@ -1,7 +1,7 @@
 // What the app knows about the server, kept live by the event socket.
 import {useSyncExternalStore} from 'react';
 
-import {Api, Attachment, Call, Contact, Line, Message, ServerEvent, ThreadSummary, Voicemail} from './api';
+import {Api, Attachment, Call, Contact, Line, Message, Recording, ServerEvent, ThreadSummary, Voicemail} from './api';
 import {phone, setNameLookup} from './phone';
 
 /** A conversation: one of our lines and the other party. */
@@ -21,6 +21,7 @@ export interface State {
   messages: Record<string, Message[]>;
   calls: Call[];
   voicemails: Voicemail[];
+  recordings: Recording[];
   // A voicemail box is set up for one of our numbers.
   voicemailOn: boolean;
   // number (E.164) → the name we gave it.
@@ -29,7 +30,7 @@ export interface State {
   open: ThreadRef | null;
 }
 
-const initial: State = {lines: [], connected: false, threads: [], messages: {}, calls: [], voicemails: [], voicemailOn: false, contacts: {}, open: null};
+const initial: State = {lines: [], connected: false, threads: [], messages: {}, calls: [], voicemails: [], recordings: [], voicemailOn: false, contacts: {}, open: null};
 
 let state: State = initial;
 const listeners = new Set<() => void>();
@@ -74,6 +75,7 @@ export const store = {
     const [status, contacts] = await Promise.all([api.status(), api.contacts(), store.refreshThreads(), store.refreshCalls()]);
     set({lines: status.lines, contacts: contactMap(contacts)});
     void store.refreshVoicemails();
+    void store.refreshRecordings();
   },
 
   setConnected(up: boolean) {
@@ -83,6 +85,7 @@ export const store = {
       void store.refreshThreads();
       void store.refreshCalls();
       void store.refreshVoicemails();
+      void store.refreshRecordings();
       if (state.open) void store.loadThread(state.open);
     }
   },
@@ -103,6 +106,24 @@ export const store = {
     } catch {
       // A server from before voicemail, or a blip: reconnecting asks again.
     }
+  },
+
+  async refreshRecordings() {
+    if (!api) return;
+    try {
+      set({recordings: await api.recordings()});
+    } catch {
+      // As for voicemail.
+    }
+  },
+
+  /** Where to play a recording from (carries the token). */
+  recordingUrl: (id: string) => api?.recordingUrl(id) ?? '',
+
+  async deleteRecording(id: string) {
+    if (!api) throw new Error('Not signed in');
+    await api.deleteRecording(id);
+    set({recordings: state.recordings.filter(r => r.id !== id)});
   },
 
   /** Where to play a voicemail from (carries the token). */
@@ -182,6 +203,9 @@ export const store = {
         break;
       case 'voicemails':
         set({voicemails: e.voicemails, voicemailOn: e.on});
+        break;
+      case 'recordings':
+        set({recordings: e.recordings});
         break;
       case 'contacts':
         set({contacts: contactMap(e.contacts)});
