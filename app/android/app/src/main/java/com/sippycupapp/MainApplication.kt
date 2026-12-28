@@ -9,6 +9,8 @@ import com.facebook.react.ReactNativeHost
 import com.facebook.react.ReactPackage
 import com.facebook.react.defaults.DefaultReactHost.getDefaultReactHost
 import com.facebook.react.defaults.DefaultReactNativeHost
+import com.oney.WebRTCModule.WebRTCModuleOptions
+import org.webrtc.audio.JavaAudioDeviceModule
 
 class MainApplication : Application(), ReactApplication {
 
@@ -36,6 +38,13 @@ class MainApplication : Application(), ReactApplication {
 
   override fun onCreate() {
     super.onCreate()
+    // Call audio through Android's low-latency playback path (the default is
+    // the deep-buffered one). Read when the WebRTC module is made.
+    WebRTCModuleOptions.getInstance().audioDeviceModule =
+        JavaAudioDeviceModule.builder(this)
+            .setEnableVolumeLogger(false)
+            .setUseLowLatency(true)
+            .createAudioDeviceModule()
     loadReactNative(this)
   }
 }

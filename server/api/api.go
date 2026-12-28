@@ -132,6 +132,7 @@ func (a *API) Router() *gin.Engine {
 	authed.POST("/calls/:id/answer", a.answerCall)
 	authed.POST("/calls/:id/hangup", a.hangupCall)
 	authed.POST("/calls/:id/dtmf", a.dtmf)
+	authed.POST("/calls/:id/quality", a.callQuality)
 	authed.GET("/rtc", a.rtc)
 	authed.GET("/voicemails", a.listVoicemails)
 	authed.POST("/voicemails/:id/read", a.readVoicemail)

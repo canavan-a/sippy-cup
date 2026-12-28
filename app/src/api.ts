@@ -1,4 +1,5 @@
 // The sippy-cup server's API (server/api) and its live event socket.
+import type {Quality} from './quality';
 
 /** One SIP registration (a line's VoIP.ms sub account). */
 export interface SipState {
@@ -163,6 +164,7 @@ export function makeApi(server: string, token: string) {
     answer: (id: string, sdp: string) =>
       request<{call: Call; sdp: string}>(server, `/v1/calls/${id}/answer`, token, {method: 'POST', body: {sdp}}),
     hangup: (id: string) => request(server, `/v1/calls/${id}/hangup`, token, {method: 'POST', body: {}}),
+    callQuality: (id: string, q: Quality) => request(server, `/v1/calls/${id}/quality`, token, {method: 'POST', body: q}),
     dtmf: (id: string, key: string) => request(server, `/v1/calls/${id}/dtmf`, token, {method: 'POST', body: {key}}),
     voicemails: () => request<Voicemails>(server, '/v1/voicemails', token),
     voicemailUrl: (id: string) => `${server}/v1/voicemails/${encodeURIComponent(id)}/audio?token=${encodeURIComponent(token)}`,

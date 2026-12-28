@@ -198,6 +198,22 @@ func TestCalls(t *testing.T) {
 	}
 }
 
+func TestCallQuality(t *testing.T) {
+	a, srv, _ := setup(t)
+	tok := login(t, srv)
+	a.CallRinging(a.lines[0], &voip.Call{ID: "c1", Direction: "in", Peer: "+15185550001"})
+	q := map[string]any{"rttMs": 40, "bufferMs": 60, "jitterMs": 5, "received": 100, "lost": 1, "concealedPct": 0.5}
+	if code := call(t, srv, "POST", "/v1/calls/c1/quality", tok, q, nil); code != 200 {
+		t.Fatalf("quality: %d", code)
+	}
+	if code := call(t, srv, "POST", "/v1/calls/nope/quality", tok, q, nil); code != 404 {
+		t.Fatalf("unknown call: %d", code)
+	}
+	if code := call(t, srv, "POST", "/v1/calls/c1/quality", "", q, nil); code != 401 {
+		t.Fatalf("signed out: %d", code)
+	}
+}
+
 func waitFor(t *testing.T, ok func() bool) {
 	t.Helper()
 	for i := 0; i < 100; i++ {

@@ -37,21 +37,15 @@ func (b *Bridge) Ringback() {
 				b.StopRingback()
 				return
 			}
-			b.mu.Lock()
-			out := b.out
-			b.mu.Unlock()
-			if out == nil {
-				continue // the app's leg isn't set up yet
-			}
 			k := i % ringCycle
 			payload := silence[:]
 			if k < len(ringTone) {
 				payload = ringTone[k][:]
 			}
-			_ = out.WriteRTP(&rtp.Packet{
+			b.sendApp(&rtp.Packet{
 				Header:  rtp.Header{Version: 2, PayloadType: pcmu, SequenceNumber: seq, Timestamp: ts, SSRC: ssrc, Marker: k == 0},
 				Payload: payload,
-			})
+			}, false)
 			seq++
 			ts += frame
 		}

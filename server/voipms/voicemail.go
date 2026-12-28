@@ -157,13 +157,27 @@ func (c *Client) VoicemailMessages(ctx context.Context, mailbox string, from, to
 	return list, nil
 }
 
-// VoicemailFile is a message's recording, as MP3.
+// VoicemailFile is a message's recording: WAV if VoIP.ms gives it, else MP3.
 func (c *Client) VoicemailFile(ctx context.Context, m VoicemailMessage) ([]byte, error) {
+	// WAV is the recording as it is. VoIP.ms records in GSM, and an MP3 is
+	// that squeezed a second time (24 kbps), so it's only for when the WAV
+	// won't come: VoIP.ms often answers with no audio, and a retry gets it.
+	var data []byte
+	err := ErrNoAudio
+	for _, format := range []string{"wav", "wav", "wav", "mp3"} {
+		if data, err = c.voicemailFile(ctx, m, format); !errors.Is(err, ErrNoAudio) {
+			break
+		}
+	}
+	return data, err
+}
+
+func (c *Client) voicemailFile(ctx context.Context, m VoicemailMessage, format string) ([]byte, error) {
 	var out struct {
 		Message json.RawMessage `json:"message"`
 	}
 	err := c.get(ctx, "getVoicemailMessageFile", map[string]string{
-		"mailbox": m.Mailbox, "folder": m.Folder, "message_num": m.Num, "format": "mp3",
+		"mailbox": m.Mailbox, "folder": m.Folder, "message_num": m.Num, "format": format,
 	}, &out)
 	if err != nil {
 		return nil, err

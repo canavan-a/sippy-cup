@@ -89,3 +89,30 @@ func TestVoicemail(t *testing.T) {
 		t.Fatalf("empty box: %v %v", list, err)
 	}
 }
+
+// The WAV is asked for again when it comes back empty, then the MP3.
+func TestVoicemailFileFormats(t *testing.T) {
+	for _, wavOn := range []int{1, 3, 0} { // the try that has the WAV; 0: never
+		var asked []string
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			f := r.FormValue("format")
+			asked = append(asked, f)
+			data := ""
+			if f == "mp3" || len(asked) == wavOn {
+				data = base64.StdEncoding.EncodeToString([]byte(f))
+			}
+			_, _ = w.Write([]byte(`{"status":"success","message":{"data":"` + data + `"}}`))
+		}))
+		c := New("u", "p")
+		c.Endpoint = srv.URL
+		data, err := c.VoicemailFile(context.Background(), VoicemailMessage{Mailbox: "1", Folder: "INBOX", Num: "0"})
+		srv.Close()
+		want, tries := "wav", wavOn
+		if wavOn == 0 {
+			want, tries = "mp3", 4
+		}
+		if err != nil || string(data) != want || len(asked) != tries {
+			t.Errorf("WAV on try %d: got %q %v after %v", wavOn, data, err, asked)
+		}
+	}
+}

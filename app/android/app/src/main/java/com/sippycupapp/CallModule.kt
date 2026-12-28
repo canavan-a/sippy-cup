@@ -11,6 +11,7 @@ import android.media.AudioFocusRequest
 import android.media.AudioManager
 import android.media.ToneGenerator
 import android.net.Uri
+import android.net.wifi.WifiManager
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
@@ -69,6 +70,7 @@ class CallModule(private val ctx: ReactApplicationContext) : ReactContextBaseJav
   private var focus: AudioFocusRequest? = null
   private var proximity: PowerManager.WakeLock? = null
   private var speaker = false
+  private var wifi: WifiManager.WifiLock? = null
 
   init {
     instance = this
@@ -144,6 +146,28 @@ class CallModule(private val ctx: ReactApplicationContext) : ReactContextBaseJav
     audio.requestAudioFocus(req)
     focus = req
     setSpeaker(false)
+    wifiAwake(true)
+  }
+
+  /**
+   * Keep Wi-Fi out of power save during a call: dozing between beacons, it
+   * holds packets back and delivers them in bursts.
+   */
+  private fun wifiAwake(on: Boolean) {
+    wifi?.let { if (it.isHeld) it.release() }
+    wifi = null
+    if (!on) return
+    // Before Android 14 the low-latency mode stops with the screen (at your
+    // ear), so use the older one, which doesn't; 14 merged them.
+    @Suppress("DEPRECATION")
+    val mode =
+        if (Build.VERSION.SDK_INT >= 34) WifiManager.WIFI_MODE_FULL_LOW_LATENCY
+        else WifiManager.WIFI_MODE_FULL_HIGH_PERF
+    wifi =
+        ctx.applicationContext.getSystemService(WifiManager::class.java).createWifiLock(mode, "sippycup:call").apply {
+          setReferenceCounted(false)
+          acquire()
+        }
   }
 
   @ReactMethod
@@ -151,6 +175,7 @@ class CallModule(private val ctx: ReactApplicationContext) : ReactContextBaseJav
     ctx.currentActivity?.let { a -> a.runOnUiThread { (a as? MainActivity)?.callUiDone() } }
     CallService.start(ctx, CallService.ACTION_CALL_ENDED)
     proximityOff()
+    wifiAwake(false)
     if (Build.VERSION.SDK_INT >= 31) audio.clearCommunicationDevice()
     @Suppress("DEPRECATION")
     audio.isSpeakerphoneOn = false
@@ -290,6 +315,7 @@ class CallModule(private val ctx: ReactApplicationContext) : ReactContextBaseJav
 
   override fun invalidate() {
     waitingTone(false)
+    wifiAwake(false)
     if (instance == this) instance = null
     super.invalidate()
   }

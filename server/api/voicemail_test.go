@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"os"
+	"path/filepath"
 	"testing"
 	"time"
 
@@ -167,5 +169,17 @@ func TestVoicemail(t *testing.T) {
 	}
 	if vs = list(); len(vs) != 1 || vs[0].Name != "JO" || !vs[0].HasAudio {
 		t.Fatalf("after a refused delete: %+v", vs)
+	}
+}
+
+func TestVoicemailType(t *testing.T) {
+	for body, want := range map[string]string{"RIFF....WAVE": "audio/wav", "\xff\xe3\x38\xc4": "audio/mpeg", "": "audio/mpeg"} {
+		p := filepath.Join(t.TempDir(), "x")
+		if err := os.WriteFile(p, []byte(body), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if got := voicemailType(p); got != want {
+			t.Errorf("%q: %s, want %s", body, got, want)
+		}
 	}
 }
