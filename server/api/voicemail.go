@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"errors"
+	"io"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -278,10 +279,26 @@ func (a *API) voicemailAudio(c *gin.Context) {
 		abort(c, http.StatusNotFound, "not found")
 		return
 	}
-	c.Header("Content-Type", "audio/mpeg")
+	path := filepath.Join(a.voicemailDir(), v.ID)
+	c.Header("Content-Type", voicemailType(path))
 	c.Header("Cache-Control", "private, max-age=3600")
 	c.Header("X-Content-Type-Options", "nosniff")
-	c.File(filepath.Join(a.voicemailDir(), v.ID))
+	c.File(path)
+}
+
+// voicemailType is a stored recording's type: WAV, or MP3 when VoIP.ms
+// wouldn't give the WAV (and for those from before it was asked for).
+func voicemailType(path string) string {
+	f, err := os.Open(path)
+	if err != nil {
+		return "audio/mpeg"
+	}
+	defer f.Close()
+	var b [4]byte
+	if _, err := io.ReadFull(f, b[:]); err == nil && string(b[:]) == "RIFF" {
+		return "audio/wav"
+	}
+	return "audio/mpeg"
 }
 
 // readVoicemail marks one read, or unread again with {"read": false}.
