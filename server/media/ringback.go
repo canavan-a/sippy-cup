@@ -9,17 +9,16 @@ import (
 
 // Ringback plays the North American ringback tone (440 + 480 Hz, two
 // seconds on, four off) to the app, for a call that's ringing at the far
-// end with no audio of its own (a 180 without early media). It stops at
-// the first audio from VoIP.ms (early media or the answer), at
-// StopRingback, or when the bridge closes.
+// end. It stops at the first sound from VoIP.ms (their own ringing, or an
+// announcement), at StopRingback, or when the bridge closes.
 func (b *Bridge) Ringback() {
 	b.mu.Lock()
-	if b.ringStop != nil || b.closed {
+	if b.ringStop != nil || b.closed || b.theirs {
 		b.mu.Unlock()
 		return
 	}
 	stop := make(chan struct{})
-	b.ringStop = stop
+	b.ringStop, b.ringing = stop, true
 	b.mu.Unlock()
 	go func() {
 		seq := uint16(randUint32())
@@ -33,8 +32,10 @@ func (b *Bridge) Ringback() {
 				return
 			case <-tick.C:
 			}
-			if b.fromVoIPms.Load() > 0 { // their own audio has taken over
-				b.StopRingback()
+			b.mu.Lock()
+			ringing := b.ringing
+			b.mu.Unlock()
+			if !ringing { // their own audio has taken over
 				return
 			}
 			k := i % ringCycle
@@ -56,6 +57,7 @@ func (b *Bridge) Ringback() {
 func (b *Bridge) StopRingback() {
 	b.mu.Lock()
 	defer b.mu.Unlock()
+	b.ringing = false
 	if b.ringStop != nil {
 		select {
 		case <-b.ringStop:
@@ -63,6 +65,17 @@ func (b *Bridge) StopRingback() {
 			close(b.ringStop)
 		}
 	}
+}
+
+// audible reports whether a µ-law frame has anything to hear in it: a sample
+// above about -38 dBFS, which line noise and comfort noise stay under.
+func audible(ulaw []byte) bool {
+	for _, s := range ulaw {
+		if ^s&0x7F >= 0x20 {
+			return true
+		}
+	}
+	return false
 }
 
 // ringCycle is one six-second ring cadence, in 20 ms frames; ringTone is

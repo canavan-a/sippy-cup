@@ -28,8 +28,8 @@ type Call struct {
 	RemoteSDP []byte
 
 	// Outbound progress, called from the dialing goroutine.
-	OnRinging  func()
-	OnEarly    func(sdp []byte) // 183 with audio: ringback or an announcement
+	OnRinging  func()           // 180 or 183: it's ringing, or as good as
+	OnEarly    func(sdp []byte) // either, with audio: ringback or an announcement
 	OnAnswered func(sdp []byte)
 
 	l      *Line
@@ -282,10 +282,14 @@ func (l *Line) Dial(to string, sdp []byte, setup func(*Call)) (*Call, error) {
 		err := dlg.WaitAnswer(ctx, sipgo.AnswerOptions{
 			Username: l.cfg.User, Password: l.cfg.Password,
 			OnResponse: func(res *sip.Response) error {
-				switch {
-				case res.StatusCode == 180 && c.OnRinging != nil:
+				if res.StatusCode != 180 && res.StatusCode != 183 {
+					return nil
+				}
+				l.log.Info("sip: ringing at the far end", "call", c.ID, "status", res.StatusCode, "audio", len(res.Body()) > 0)
+				if c.OnRinging != nil {
 					c.OnRinging()
-				case res.StatusCode == 183 && len(res.Body()) > 0 && c.OnEarly != nil:
+				}
+				if len(res.Body()) > 0 && c.OnEarly != nil {
 					c.OnEarly(res.Body())
 				}
 				return nil
