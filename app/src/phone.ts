@@ -10,7 +10,7 @@ import {useSyncExternalStore} from 'react';
 import {Api, ApiError, Call, RtcConfig} from './api';
 import {formatNumber} from './format';
 import {nativeCall} from './nativeCall';
-import {measure, Quality} from './quality';
+import {received, Watch} from './quality';
 import {mediaDevices, playRemote, RTCPeerConnection, stopRemote} from './rtc';
 
 export type Phase = 'idle' | 'ringing' | 'connecting' | 'dialing' | 'active' | 'ended';
@@ -48,15 +48,19 @@ let rtc: RtcConfig | null = null;
 let pc: any = null; // RTCPeerConnection (browser or react-native-webrtc)
 let mic: any = null; // MediaStream
 let audioStarted = false;
-// The latest measure of this call's audio, sent to the server when it ends.
-let quality: Quality | null = null;
-let qualityTimer: ReturnType<typeof setInterval> | null = null;
+// This call's audio as it goes, sent to the server when it ends.
+let watch: Watch | null = null;
+// The server has answered our offer: from here on we can reconnect.
+let joined = false;
+let reconnecting = false;
+let networkChanged = false; // since the reconnect under way began
+let network = ''; // the one the phone is on, as far as we've heard
 let clearTimer: ReturnType<typeof setTimeout> | null = null;
 // The audio connection's watch: when to start the beeps, when to give up.
 let slowTimer: ReturnType<typeof setTimeout> | null = null;
 let dropTimer: ReturnType<typeof setTimeout> | null = null;
 // How long a lost connection gets to come back before the call is dropped.
-const RECONNECT_MS = 15000;
+const RECONNECT_MS = 30000;
 // Call events that arrived before we knew the call's id (a dial in flight).
 const early = new Map<string, Call>();
 // From the Android notification's Answer: answer this one when it shows up.
@@ -129,14 +133,13 @@ async function makeOffer(): Promise<string> {
     if (e.streams?.[0]) playRemote(e.streams[0]);
   });
   const mine = pc;
-  quality = null;
-  qualityTimer = setInterval(() => {
-    measure(mine).then(q => {
-      if (q && pc === mine) quality = q;
-    }, () => {});
-  }, 3000);
+  joined = false;
+  watch?.stop();
+  watch = new Watch(mine);
+  if (network) watch.note(`network ${network}`);
   pc.addEventListener('connectionstatechange', () => {
     if (pc !== mine) return;
+    watch?.note(mine.connectionState);
     switch (mine.connectionState) {
       case 'connected':
         stopWatch();
@@ -147,21 +150,21 @@ async function makeOffer(): Promise<string> {
         slowTimer ??= setTimeout(() => pc === mine && mine.connectionState !== 'connected' && audioDown(true), 2000);
         break;
       case 'disconnected':
-        // Lost mid-call (a network switch, a tunnel): it may come back.
-        audioDown(true);
-        dropTimer ??= setTimeout(() => {
-          if (pc === mine && mine.connectionState !== 'connected') void phone.hangup("Call dropped: the connection didn't come back");
-        }, RECONNECT_MS);
-        break;
       case 'failed':
-        void phone.hangup('Call dropped: lost the connection to the server');
+        if (!joined) {
+          void phone.hangup("Couldn't connect the call's audio to the server");
+          break;
+        }
+        // Lost mid-call (a network switch, a tunnel): make a new path.
+        audioDown(true);
+        void reconnect();
         break;
     }
   });
   // Audio that never connects (a firewall between here and the server, no
   // TURN) would otherwise be a call with a ticking clock and silence.
   setTimeout(() => {
-    if (pc === mine && mine.connectionState !== 'connected') {
+    if (pc === mine && !reconnecting && mine.connectionState !== 'connected') {
       void phone.hangup("Couldn't connect the call's audio to the server");
     }
   }, 12000);
@@ -169,6 +172,88 @@ async function makeOffer(): Promise<string> {
   await pc.setLocalDescription(offer);
   await gathered(pc);
   return pc.localDescription.sdp;
+}
+
+nativeCall.onNetwork((kind, moved) => {
+  network = kind;
+  if (!pc) return;
+  watch?.note(`network ${kind}`);
+  // Our address changed, so the old path is dead or about to be.
+  if (moved && kind !== 'none') void reconnect(true);
+});
+
+const sleep = (ms: number) => new Promise<void>(r => setTimeout(r, ms));
+
+/**
+ * Gives the call's audio a new path to the server (an ICE restart) from
+ * whatever network we're on now, trying until it works or RECONNECT_MS is up.
+ */
+async function reconnect(moved = false) {
+  const mine = pc;
+  if (!mine) return;
+  if (reconnecting) {
+    networkChanged ||= moved;
+    return;
+  }
+  reconnecting = true;
+  const beeps = setTimeout(() => pc === mine && audioDown(true), 1000);
+  try {
+    while (pc === mine) {
+      dropTimer ??= setTimeout(() => {
+        if (pc === mine) void phone.hangup("Call dropped: the connection didn't come back");
+      }, RECONNECT_MS);
+      networkChanged = false;
+      if ((await tryReconnect(mine).catch(() => false)) && !networkChanged) {
+        if (pc !== mine) return;
+        watch?.note('reconnected');
+        stopWatch();
+        clearTimeout(beeps);
+        audioDown(false);
+        return;
+      }
+      await sleep(500);
+    }
+  } finally {
+    clearTimeout(beeps);
+    reconnecting = false;
+    // A new call may have needed us while this one was winding up.
+    if (networkChanged && pc && pc !== mine) void reconnect(true);
+  }
+}
+
+async function tryReconnect(mine: any): Promise<boolean> {
+  // Dialing still: the first offer has to be answered before a second.
+  if (!joined || !current.id || !api) return false;
+  watch?.note('reconnecting');
+  nativeCall.freshConnections();
+  const offer = await mine.createOffer({iceRestart: true, offerToReceiveAudio: true});
+  await mine.setLocalDescription(offer);
+  // The server finds our new address from our packets; only a TURN relay's
+  // has to be in the offer, and that takes a moment to get.
+  await gathered(mine, rtc?.iceServers?.length ? 1500 : 200);
+  if (pc !== mine || !current.id || !api) return false;
+  // A request can hang on the old network's connection: give up and retry.
+  const abort = new AbortController();
+  const timer = setTimeout(() => abort.abort(), 4000);
+  try {
+    const r = await api.reconnect(current.id, mine.localDescription.sdp, abort.signal);
+    if (pc !== mine) return false;
+    await mine.setRemoteDescription({type: 'answer', sdp: r.sdp});
+  } catch (e) {
+    // They hung up while we were away.
+    if (pc === mine && e instanceof ApiError && e.message === 'that call is over') end('Call ended');
+    throw e;
+  } finally {
+    clearTimeout(timer);
+  }
+  // The state can say connected about the old path: go by audio arriving.
+  const before = await received(mine);
+  for (let i = 0; i < 20 && pc === mine && !networkChanged; i++) {
+    await sleep(200);
+    if ((await received(mine)) > before) return true;
+  }
+  // Nothing arriving can also be a far end that sends nothing.
+  return pc === mine && mine.connectionState === 'connected';
 }
 
 function stopWatch() {
@@ -186,10 +271,10 @@ function audioDown(on: boolean) {
 
 function teardown() {
   stopWatch();
-  if (qualityTimer) clearInterval(qualityTimer);
-  qualityTimer = null;
-  if (quality && current.id) void api?.callQuality(current.id, quality).catch(() => {});
-  quality = null;
+  const how = watch?.stop();
+  watch = null;
+  joined = false;
+  if (how && current.id) void api?.callQuality(current.id, how).catch(() => {});
   nativeCall.waitingTone(false);
   try {
     mic?.getTracks().forEach((t: any) => t.stop());
@@ -294,6 +379,7 @@ export const phone = {
       if (current.id !== id || (current.phase as Phase) !== 'connecting') return teardown();
       const r = await api.answer(id, offer);
       await pc.setRemoteDescription({type: 'answer', sdp: r.sdp});
+      joined = true;
     } catch (e) {
       end(errorText(e));
       void api?.hangup(id).catch(() => {});
@@ -314,6 +400,7 @@ export const phone = {
       if (current.phase !== 'dialing') return teardown(); // hung up meanwhile
       const r = await api.dial(line, peer, offer);
       await pc.setRemoteDescription({type: 'answer', sdp: r.sdp});
+      joined = true;
       if (current.phase !== 'dialing') {
         void api.hangup(r.call.id).catch(() => {});
         return;

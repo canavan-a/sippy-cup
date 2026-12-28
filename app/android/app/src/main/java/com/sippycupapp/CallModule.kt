@@ -10,6 +10,9 @@ import android.media.AudioDeviceInfo
 import android.media.AudioFocusRequest
 import android.media.AudioManager
 import android.media.ToneGenerator
+import android.net.ConnectivityManager
+import android.net.Network
+import android.net.NetworkCapabilities
 import android.net.Uri
 import android.net.wifi.WifiManager
 import android.os.Build
@@ -26,6 +29,7 @@ import com.facebook.react.bridge.ReactContextBaseJavaModule
 import com.facebook.react.bridge.ReactMethod
 import com.facebook.react.modules.core.DeviceEventManagerModule
 import com.facebook.react.uimanager.ViewManager
+import okhttp3.ConnectionPool
 
 /**
  * JS side of calls on Android (src/nativeCall.ts):
@@ -41,6 +45,8 @@ class CallModule(private val ctx: ReactApplicationContext) : ReactContextBaseJav
 
   companion object {
     const val EXTRA_ACTION = "sippycup.action"
+    /** The connections the app's own requests keep open (MainApplication). */
+    val connections = ConnectionPool()
     private var instance: CallModule? = null
     private var pending: Pair<String, String?>? = null
 
@@ -147,6 +153,59 @@ class CallModule(private val ctx: ReactApplicationContext) : ReactContextBaseJav
     focus = req
     setSpeaker(false)
     wifiAwake(true)
+    watchNetwork(true)
+  }
+
+  // The network the phone uses, during a call: when it changes, the call
+  // needs a new path to the server ("SippyCallNetwork" events).
+  private var network: ConnectivityManager.NetworkCallback? = null
+
+  private fun watchNetwork(on: Boolean) {
+    val cm = ctx.getSystemService(ConnectivityManager::class.java)
+    network?.let { cm.unregisterNetworkCallback(it) }
+    network = null
+    if (!on) return
+    val cb =
+        object : ConnectivityManager.NetworkCallback() {
+          private var now: Network? = null
+          private var first = true
+
+          // Right after onAvailable, and again whenever anything about the
+          // network changes: only a different network counts.
+          override fun onCapabilitiesChanged(n: Network, caps: NetworkCapabilities) {
+            if (n == now) return
+            now = n
+            tell(
+                when {
+                  caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) -> "wifi"
+                  caps.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) -> "cell"
+                  else -> "other"
+                },
+                first)
+            first = false
+          }
+
+          override fun onLost(n: Network) {
+            now = null
+            tell("none", false)
+          }
+        }
+    network = cb
+    cm.registerDefaultNetworkCallback(cb)
+  }
+
+  private fun tell(kind: String, first: Boolean) {
+    if (!ctx.hasActiveReactInstance()) return
+    val m = Arguments.createMap()
+    m.putString("kind", kind)
+    m.putBoolean("moved", !first)
+    ctx.getJSModule(DeviceEventManagerModule.RCTDeviceEventEmitter::class.java).emit("SippyCallNetwork", m)
+  }
+
+  /** Drop idle connections to the server: after a network change they're dead. */
+  @ReactMethod
+  fun freshConnections() {
+    connections.evictAll()
   }
 
   /**
@@ -176,6 +235,7 @@ class CallModule(private val ctx: ReactApplicationContext) : ReactContextBaseJav
     CallService.start(ctx, CallService.ACTION_CALL_ENDED)
     proximityOff()
     wifiAwake(false)
+    watchNetwork(false)
     if (Build.VERSION.SDK_INT >= 31) audio.clearCommunicationDevice()
     @Suppress("DEPRECATION")
     audio.isSpeakerphoneOn = false
@@ -316,6 +376,7 @@ class CallModule(private val ctx: ReactApplicationContext) : ReactContextBaseJav
   override fun invalidate() {
     waitingTone(false)
     wifiAwake(false)
+    watchNetwork(false)
     if (instance == this) instance = null
     super.invalidate()
   }

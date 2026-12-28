@@ -50,6 +50,19 @@ export const nativeCall = {
     return () => sub?.remove();
   },
 
+  /**
+   * During a call: which network the phone is on ("wifi", "cell", …), once
+   * at the start and then each time it moves to another or has "none".
+   */
+  onNetwork(cb: (kind: string, moved: boolean) => void) {
+    emitter?.addListener('SippyCallNetwork', (e: {kind: string; moved: boolean}) => cb(e.kind, e.moved));
+  },
+
+  /** Forget kept-open server connections: they died with the old network. */
+  freshConnections() {
+    M?.freshConnections?.();
+  },
+
   callStarted(peer: string) {
     M?.callStarted(peer);
   },

@@ -9,6 +9,8 @@ import com.facebook.react.ReactNativeHost
 import com.facebook.react.ReactPackage
 import com.facebook.react.defaults.DefaultReactHost.getDefaultReactHost
 import com.facebook.react.defaults.DefaultReactNativeHost
+import com.facebook.react.modules.network.OkHttpClientFactory
+import com.facebook.react.modules.network.OkHttpClientProvider
 import com.oney.WebRTCModule.WebRTCModuleOptions
 import org.webrtc.audio.JavaAudioDeviceModule
 
@@ -45,6 +47,12 @@ class MainApplication : Application(), ReactApplication {
             .setEnableVolumeLogger(false)
             .setUseLowLatency(true)
             .createAudioDeviceModule()
+    // The app's requests share a pool that a call can empty when the phone
+    // changes networks (CallModule.freshConnections).
+    OkHttpClientProvider.setOkHttpClientFactory(
+        OkHttpClientFactory {
+          OkHttpClientProvider.createClientBuilder(this).connectionPool(CallModule.connections).build()
+        })
     loadReactNative(this)
   }
 }

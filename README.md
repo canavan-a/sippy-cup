@@ -102,6 +102,11 @@ run-sippycup`. The fake answers your calls with a tone and rings you on
 - **App audio (WebRTC)** goes to one UDP port on the server, 10200, shared
   by every call. Give it a public UDP bridge on the same port (or forward
   it), and set `SIPPYCUP_PUBLIC_IP`.
+- **Changing networks mid-call** (Wi-Fi to cell): the app gives the call a new
+  path with an ICE restart (`POST /v1/calls/:id/reconnect`), and the VoIP.ms
+  side never drops. It tries for 30 seconds before giving up. When a call
+  ends, the app's timeline of it (networks, drops, how long audio waited to
+  be played) is in the log as "call audio at the app".
 - **TURN is built in** (`media/turnserver`, modeled on uup-chat's), for apps
   on networks that block UDP. Set `SIPPYCUP_TURN_HOST` to turn it on. It
   listens on plain TCP (5349) behind a Super Matrix public TCP bridge with

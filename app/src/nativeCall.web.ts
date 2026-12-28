@@ -72,6 +72,11 @@ export const nativeCall = {
   savedSession: (): Promise<{server: string; token: string} | null> => Promise.resolve(null),
   getLaunchAction: (): Promise<LaunchAction | null> => Promise.resolve(null),
   onAction: (_cb: (a: LaunchAction) => void) => () => {},
+  onNetwork(cb: (kind: string, moved: boolean) => void) {
+    window.addEventListener('online', () => cb('online', true));
+    window.addEventListener('offline', () => cb('none', true));
+  },
+  freshConnections() {},
   callStarted(_peer: string) {},
   callEnded() {},
   setSpeaker(_on: boolean) {},

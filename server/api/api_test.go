@@ -209,6 +209,13 @@ func TestCallQuality(t *testing.T) {
 	if code := call(t, srv, "POST", "/v1/calls/nope/quality", tok, q, nil); code != 404 {
 		t.Fatalf("unknown call: %d", code)
 	}
+	sdp := map[string]string{"sdp": "v=0"}
+	if code := call(t, srv, "POST", "/v1/calls/c1/reconnect", tok, sdp, nil); code != 404 {
+		t.Fatalf("reconnecting a call that's over: %d", code)
+	}
+	if code := call(t, srv, "POST", "/v1/calls/c1/reconnect", "", sdp, nil); code != 401 {
+		t.Fatalf("reconnect, signed out: %d", code)
+	}
 	if code := call(t, srv, "POST", "/v1/calls/c1/quality", "", q, nil); code != 401 {
 		t.Fatalf("signed out: %d", code)
 	}
