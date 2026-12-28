@@ -27,6 +27,8 @@ async function load(): Promise<Settings> {
     // a corrupt or missing value shouldn't crash startup
   }
   loaded = true;
+  // Whoever subscribed before this finished still has the defaults.
+  listeners.forEach(l => l(current));
   return current;
 }
 
