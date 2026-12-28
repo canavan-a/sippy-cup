@@ -45,7 +45,7 @@ func TestBehindPortRangeBridge(t *testing.T) {
 		t.Fatal(err)
 	}
 	b.Start()
-	b.sendFrame(silence[:], false)
+	b.sendSilence()
 	_ = direct.SetReadDeadline(time.Now().Add(300 * time.Millisecond))
 	if _, _, err := direct.ReadFromUDP(make([]byte, 1500)); err == nil {
 		t.Fatal("sent to VoIP.ms directly, around the bridge")
@@ -61,7 +61,7 @@ func TestBehindPortRangeBridge(t *testing.T) {
 	for b.fromVoIPms.Load() == 0 && time.Now().Before(deadline) {
 		time.Sleep(10 * time.Millisecond)
 	}
-	b.sendFrame(silence[:], false)
+	b.sendSilence()
 	_ = relay.SetReadDeadline(time.Now().Add(2 * time.Second))
 	if _, _, err := relay.ReadFromUDP(make([]byte, 1500)); err != nil {
 		t.Fatal("our audio didn't go back through the bridge")

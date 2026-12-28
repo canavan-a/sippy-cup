@@ -10,6 +10,7 @@ import {useSyncExternalStore} from 'react';
 import {Api, ApiError, Call, RtcConfig} from './api';
 import {formatNumber} from './format';
 import {nativeCall} from './nativeCall';
+import {measure, Quality} from './quality';
 import {mediaDevices, playRemote, RTCPeerConnection, stopRemote} from './rtc';
 
 export type Phase = 'idle' | 'ringing' | 'connecting' | 'dialing' | 'active' | 'ended';
@@ -47,6 +48,9 @@ let rtc: RtcConfig | null = null;
 let pc: any = null; // RTCPeerConnection (browser or react-native-webrtc)
 let mic: any = null; // MediaStream
 let audioStarted = false;
+// The latest measure of this call's audio, sent to the server when it ends.
+let quality: Quality | null = null;
+let qualityTimer: ReturnType<typeof setInterval> | null = null;
 let clearTimer: ReturnType<typeof setTimeout> | null = null;
 // The audio connection's watch: when to start the beeps, when to give up.
 let slowTimer: ReturnType<typeof setTimeout> | null = null;
@@ -113,12 +117,24 @@ async function makeOffer(): Promise<string> {
     audio: {echoCancellation: true, noiseSuppression: true, autoGainControl: true} as any,
     video: false,
   });
-  pc = new RTCPeerConnection({iceServers: rtc?.iceServers ?? []} as any);
+  // Audio waiting to be played is delay: hold at most 20 packets (0.4 s, the
+  // least WebRTC takes; it would allow 4 s) and catch up quickly after a
+  // hiccup. Android only; browsers take jitterBufferTarget, below.
+  pc = new RTCPeerConnection({iceServers: rtc?.iceServers ?? [], audioJitterBufferMaxPackets: 20, audioJitterBufferFastAccelerate: true} as any);
   mic.getTracks().forEach((t: any) => pc.addTrack(t, mic));
   pc.addEventListener('track', (e: any) => {
+    try {
+      if (e.receiver && 'jitterBufferTarget' in e.receiver) e.receiver.jitterBufferTarget = 0;
+    } catch {}
     if (e.streams?.[0]) playRemote(e.streams[0]);
   });
   const mine = pc;
+  quality = null;
+  qualityTimer = setInterval(() => {
+    measure(mine).then(q => {
+      if (q && pc === mine) quality = q;
+    }, () => {});
+  }, 3000);
   pc.addEventListener('connectionstatechange', () => {
     if (pc !== mine) return;
     switch (mine.connectionState) {
@@ -170,6 +186,10 @@ function audioDown(on: boolean) {
 
 function teardown() {
   stopWatch();
+  if (qualityTimer) clearInterval(qualityTimer);
+  qualityTimer = null;
+  if (quality && current.id) void api?.callQuality(current.id, quality).catch(() => {});
+  quality = null;
   nativeCall.waitingTone(false);
   try {
     mic?.getTracks().forEach((t: any) => t.stop());

@@ -315,6 +315,30 @@ func (a *API) hangupCall(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{"ok": true})
 }
 
+// callQuality logs how a call's audio was at the app's end, next to the
+// "call audio" line with the server's own counts. The call may be over.
+func (a *API) callQuality(c *gin.Context) {
+	var q struct {
+		RTT       float64 `json:"rttMs"`
+		Buffer    float64 `json:"bufferMs"`
+		Jitter    float64 `json:"jitterMs"`
+		Received  float64 `json:"received"`
+		Lost      float64 `json:"lost"`
+		Concealed float64 `json:"concealedPct"`
+	}
+	if err := c.ShouldBindJSON(&q); err != nil {
+		abort(c, http.StatusBadRequest, "bad json")
+		return
+	}
+	var rec database.Call
+	if err := a.db.First(&rec, "id = ?", c.Param("id")).Error; err != nil {
+		abort(c, http.StatusNotFound, "no such call")
+		return
+	}
+	a.log.Info("call audio at the app", "call", rec.ID, "rttMs", q.RTT, "bufferMs", q.Buffer, "jitterMs", q.Jitter, "received", q.Received, "lost", q.Lost, "concealedPct", q.Concealed)
+	c.JSON(http.StatusOK, gin.H{"ok": true})
+}
+
 func (a *API) dtmf(c *gin.Context) {
 	var body struct {
 		Key string `json:"key"`

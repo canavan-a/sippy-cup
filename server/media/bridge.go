@@ -2,9 +2,9 @@
 // plain UDP socket, and WebRTC to and from the app.
 //
 // Both legs speak G.711 µ-law (PCMU), so audio is passed through untouched:
-// no decoding, no mixing, no added delay. Packets from the app get our own
-// SSRC/sequence/timestamp before they go to VoIP.ms, so DTMF (RFC 4733) can
-// be spliced into the same stream.
+// no decoding, no mixing, no added delay. Each way, packets are renumbered
+// into one unbroken stream (restamper), so ringback, early media and the call
+// follow on from each other, and DTMF (RFC 4733) can be spliced in.
 package media
 
 import (
@@ -124,9 +124,9 @@ type Bridge struct {
 	latched bool         // remote learned from what actually arrives
 	dtmfPT  uint8
 	ssrc    uint32
-	seq     uint16
-	ts      uint32
-	lastIn  uint32 // last app timestamp seen
+	toLine  restamper // numbers what we send VoIP.ms
+	toApp   restamper // numbers what we send the app
+	theirs  bool      // VoIP.ms's own audio has started: no more ringback
 
 	// SRTP (UseSRTP): our key (enc), VoIP.ms's (dec), and whether our SDP
 	// went first (an offer) or answers theirs.
@@ -136,7 +136,6 @@ type Bridge struct {
 	enc       *srtp.Context
 	dec       *srtp.Context
 	offered   bool
-	haveIn    bool
 	closed    bool
 	ringStop  chan struct{} // the ringback playing to the app, if any
 
@@ -161,7 +160,8 @@ func (e *Engine) NewBridge() (*Bridge, error) {
 		e.release(port)
 		return nil, err
 	}
-	b := &Bridge{e: e, pc: pc, conn: conn, port: port, dtmfPT: 101, ssrc: randUint32(), seq: uint16(randUint32()), ts: randUint32()}
+	b := &Bridge{e: e, pc: pc, conn: conn, port: port, dtmfPT: 101, ssrc: randUint32(),
+		toLine: restamper{seq: uint16(randUint32()), ts: randUint32()}, toApp: restamper{seq: uint16(randUint32()), ts: randUint32()}}
 	pc.OnConnectionStateChange(func(s webrtc.PeerConnectionState) {
 		e.log.Debug("webrtc", "state", s.String())
 		// Disconnected can recover (a network switch); Failed is final.
@@ -428,14 +428,33 @@ func (b *Bridge) Start() {
 					b.remote, b.latched = from, true
 				}
 			}
-			out := b.out
 			b.mu.Unlock()
 			b.fromVoIPms.Add(1)
-			if out != nil {
-				_ = out.WriteRTP(&p)
-			}
+			b.sendApp(&p, true)
 		}
 	}()
+}
+
+// sendApp plays p to the app: VoIP.ms's audio (theirs), or our ringback until
+// that starts.
+func (b *Bridge) sendApp(p *rtp.Packet, theirs bool) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if theirs {
+		b.theirs = true
+	} else if b.theirs {
+		return
+	}
+	if b.out == nil {
+		return // the app's leg isn't set up yet
+	}
+	seq, ts, ok := b.toApp.next(&p.Header, time.Now())
+	if !ok {
+		return
+	}
+	q := *p
+	q.SequenceNumber, q.Timestamp = seq, ts
+	_ = b.out.WriteRTP(&q)
 }
 
 // punch sends a few frames of silence so NATs on the way open up for the
@@ -443,7 +462,7 @@ func (b *Bridge) Start() {
 func (b *Bridge) punch() {
 	go func() {
 		for i := 0; i < 5; i++ {
-			b.sendFrame(silence[:], false)
+			b.sendSilence()
 			time.Sleep(20 * time.Millisecond)
 		}
 	}()
@@ -458,29 +477,35 @@ var silence = func() (s [frame]byte) {
 
 func (b *Bridge) toVoIPms(p *rtp.Packet) {
 	b.mu.Lock()
-	if b.haveIn {
-		d := p.Timestamp - b.lastIn
-		if d == 0 || d > 8000 { // a jump (renegotiation, long gap): one frame
-			d = frame
-		}
-		b.ts += d
-	}
-	b.lastIn, b.haveIn = p.Timestamp, true
+	seq, ts, ok := b.toLine.next(&p.Header, time.Now())
 	b.mu.Unlock()
-	b.sendFrame(p.Payload, p.Marker)
+	if ok {
+		b.sendFrame(seq, ts, p.Payload, p.Marker)
+	}
 }
 
-func (b *Bridge) sendFrame(payload []byte, marker bool) {
+// sendSilence sends a frame of silence, until the app's audio has started.
+func (b *Bridge) sendSilence() {
+	b.mu.Lock()
+	if b.toLine.started {
+		b.mu.Unlock()
+		return
+	}
+	seq := b.toLine.splice()
+	b.toLine.ts += frame
+	b.toLine.at = time.Now()
+	ts := b.toLine.ts
+	b.mu.Unlock()
+	b.sendFrame(seq, ts, silence[:], false)
+}
+
+func (b *Bridge) sendFrame(seq uint16, ts uint32, payload []byte, marker bool) {
 	b.mu.Lock()
 	if b.closed || b.remote == nil {
 		b.mu.Unlock()
 		return
 	}
-	b.seq++
-	if !b.haveIn {
-		b.ts += frame
-	}
-	p := rtp.Packet{Header: rtp.Header{Version: 2, PayloadType: pcmu, SequenceNumber: b.seq, Timestamp: b.ts, SSRC: b.ssrc, Marker: marker}, Payload: payload}
+	p := rtp.Packet{Header: rtp.Header{Version: 2, PayloadType: pcmu, SequenceNumber: seq, Timestamp: ts, SSRC: b.ssrc, Marker: marker}, Payload: payload}
 	raw, to := b.seal(&p)
 	b.mu.Unlock()
 	if raw != nil {
@@ -516,7 +541,7 @@ func (b *Bridge) SendDTMF(key string) error {
 	}
 	go func() {
 		b.mu.Lock()
-		ts := b.ts
+		ts := b.toLine.ts
 		pt := b.dtmfPT
 		b.mu.Unlock()
 		send := func(dur uint16, end, marker bool) {
@@ -530,8 +555,7 @@ func (b *Bridge) SendDTMF(key string) error {
 				b.mu.Unlock()
 				return
 			}
-			b.seq++
-			p := rtp.Packet{Header: rtp.Header{Version: 2, PayloadType: pt, SequenceNumber: b.seq, Timestamp: ts, SSRC: b.ssrc, Marker: marker}, Payload: payload}
+			p := rtp.Packet{Header: rtp.Header{Version: 2, PayloadType: pt, SequenceNumber: b.toLine.splice(), Timestamp: ts, SSRC: b.ssrc, Marker: marker}, Payload: payload}
 			raw, to := b.seal(&p)
 			b.mu.Unlock()
 			if raw != nil {
@@ -557,8 +581,10 @@ func (b *Bridge) Close() {
 		return
 	}
 	b.closed = true
+	in, app := b.toApp, b.toLine
 	b.mu.Unlock()
-	b.e.log.Info("call audio", "srtp", b.srtp, "fromVoIPms", b.fromVoIPms.Load(), "fromApp", b.fromApp.Load(), "sentVoIPms", b.sentVoIPms.Load(), "forged", b.forged.Load())
+	b.e.log.Info("call audio", "srtp", b.srtp, "fromVoIPms", b.fromVoIPms.Load(), "fromApp", b.fromApp.Load(), "sentVoIPms", b.sentVoIPms.Load(), "forged", b.forged.Load(),
+		"lostFromVoIPms", in.lost, "lateFromVoIPms", in.late, "lostFromApp", app.lost, "lateFromApp", app.late)
 	_ = b.pc.Close()
 	_ = b.conn.Close()
 	b.e.release(b.port)
