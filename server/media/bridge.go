@@ -118,6 +118,9 @@ type Bridge struct {
 	out  *webrtc.TrackLocalStaticRTP // to the app
 	conn *net.UDPConn                // the VoIP.ms leg
 	port int
+	// offers takes one app offer at a time (AnswerApp, Reconnect).
+	offers sync.Mutex
+	opened time.Time
 
 	mu      sync.Mutex
 	remote  *net.UDPAddr // where VoIP.ms wants our RTP
@@ -162,10 +165,12 @@ func (e *Engine) NewBridge() (*Bridge, error) {
 		e.release(port)
 		return nil, err
 	}
-	b := &Bridge{e: e, pc: pc, conn: conn, port: port, dtmfPT: 101, ssrc: randUint32(),
+	b := &Bridge{e: e, pc: pc, conn: conn, port: port, opened: time.Now(), dtmfPT: 101, ssrc: randUint32(),
 		toLine: restamper{seq: uint16(randUint32()), ts: randUint32()}, toApp: restamper{seq: uint16(randUint32()), ts: randUint32()}}
 	pc.OnConnectionStateChange(func(s webrtc.PeerConnectionState) {
-		e.log.Debug("webrtc", "state", s.String())
+		if s != webrtc.PeerConnectionStateClosed {
+			e.log.Info("app connection", "state", s.String(), "port", port, "secondsIn", int(time.Since(b.opened).Seconds()))
+		}
 		// Disconnected can recover (a network switch); Failed is final.
 		if s == webrtc.PeerConnectionStateFailed {
 			if b.OnFailed != nil {
@@ -207,6 +212,8 @@ func (e *Engine) release(port int) {
 // AnswerApp takes the app's WebRTC offer and returns our answer, with every
 // ICE candidate already in it (no trickle: one round trip over the socket).
 func (b *Bridge) AnswerApp(offer string) (string, error) {
+	b.offers.Lock()
+	defer b.offers.Unlock()
 	if err := b.pc.SetRemoteDescription(webrtc.SessionDescription{Type: webrtc.SDPTypeOffer, SDP: offer}); err != nil {
 		return "", fmt.Errorf("app offer: %w", err)
 	}
@@ -238,6 +245,27 @@ func (b *Bridge) AnswerApp(offer string) (string, error) {
 			b.toVoIPms(p)
 		}
 	})
+	return b.answer()
+}
+
+// Reconnect moves the app's leg to a new network path, from a fresh offer
+// with an ICE restart: the phone went from Wi-Fi to cell, say. The call, its
+// encryption and the VoIP.ms side carry on.
+func (b *Bridge) Reconnect(offer string) (string, error) {
+	b.offers.Lock()
+	defer b.offers.Unlock()
+	if b.pc.RemoteDescription() == nil {
+		return "", errors.New("the call has no audio connection yet")
+	}
+	if err := b.pc.SetRemoteDescription(webrtc.SessionDescription{Type: webrtc.SDPTypeOffer, SDP: offer}); err != nil {
+		return "", fmt.Errorf("app offer: %w", err)
+	}
+	b.e.log.Info("app reconnecting", "port", b.port, "secondsIn", int(time.Since(b.opened).Seconds()))
+	return b.answer()
+}
+
+// answer answers the offer just set (b.offers held).
+func (b *Bridge) answer() (string, error) {
 	answer, err := b.pc.CreateAnswer(nil)
 	if err != nil {
 		return "", err

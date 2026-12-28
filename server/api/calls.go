@@ -27,6 +27,7 @@ import (
 //
 //	POST /v1/calls                  {to, sdp, line} → {call, sdp}  place a call (line: which of our numbers; default the first)
 //	POST /v1/calls/:id/answer       {sdp}       → {call, sdp}  pick up
+//	POST /v1/calls/:id/reconnect    {sdp}       → {sdp}        same call, new network (an ICE restart offer)
 //	POST /v1/calls/:id/hangup                                  decline / cancel / hang up
 //	POST /v1/calls/:id/dtmf         {key}
 //	GET  /v1/rtc                    → {iceServers}
@@ -316,6 +317,34 @@ func (a *API) hangupCall(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{"ok": true})
 }
 
+// reconnectCall gives a call's app a new path for its audio, after a network
+// change. The other side never notices more than the gap.
+func (a *API) reconnectCall(c *gin.Context) {
+	var body sdpBody
+	if err := c.ShouldBindJSON(&body); err != nil || body.SDP == "" {
+		abort(c, http.StatusBadRequest, "no WebRTC offer")
+		return
+	}
+	lc := a.live(c.Param("id"))
+	if lc == nil {
+		abort(c, http.StatusNotFound, "that call is over")
+		return
+	}
+	lc.mu.Lock()
+	b := lc.bridge
+	lc.mu.Unlock()
+	if b == nil {
+		abort(c, http.StatusConflict, "that call hasn't been answered")
+		return
+	}
+	answer, err := b.Reconnect(body.SDP)
+	if err != nil {
+		abort(c, http.StatusBadRequest, err.Error())
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"sdp": answer})
+}
+
 // callQuality logs how a call's audio was at the app's end, next to the
 // "call audio" line with the server's own counts. The call may be over.
 func (a *API) callQuality(c *gin.Context) {
@@ -326,17 +355,23 @@ func (a *API) callQuality(c *gin.Context) {
 		Received  float64 `json:"received"`
 		Lost      float64 `json:"lost"`
 		Concealed float64 `json:"concealedPct"`
+		// Timeline is what happened when, in the app's words: networks,
+		// drops, and the buffer as it went.
+		Timeline string `json:"timeline"`
 	}
 	if err := c.ShouldBindJSON(&q); err != nil {
 		abort(c, http.StatusBadRequest, "bad json")
 		return
+	}
+	if len(q.Timeline) > 4000 {
+		q.Timeline = q.Timeline[:4000]
 	}
 	var rec database.Call
 	if err := a.db.First(&rec, "id = ?", c.Param("id")).Error; err != nil {
 		abort(c, http.StatusNotFound, "no such call")
 		return
 	}
-	a.log.Info("call audio at the app", "call", rec.ID, "rttMs", q.RTT, "bufferMs", q.Buffer, "jitterMs", q.Jitter, "received", q.Received, "lost", q.Lost, "concealedPct", q.Concealed)
+	a.log.Info("call audio at the app", "call", rec.ID, "rttMs", q.RTT, "bufferMs", q.Buffer, "jitterMs", q.Jitter, "received", q.Received, "lost", q.Lost, "concealedPct", q.Concealed, "timeline", q.Timeline)
 	c.JSON(http.StatusOK, gin.H{"ok": true})
 }
 

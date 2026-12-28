@@ -110,7 +110,7 @@ export class ApiError extends Error {
   }
 }
 
-async function request<T>(server: string, path: string, token: string | null, init?: {method?: string; body?: unknown}): Promise<T> {
+async function request<T>(server: string, path: string, token: string | null, init?: {method?: string; body?: unknown; signal?: AbortSignal}): Promise<T> {
   let res: Response;
   try {
     res = await fetch(server + path, {
@@ -120,6 +120,7 @@ async function request<T>(server: string, path: string, token: string | null, in
         ...(token ? {Authorization: `Bearer ${token}`} : {}),
       },
       body: init?.body !== undefined ? JSON.stringify(init.body) : undefined,
+      signal: init?.signal,
     });
   } catch {
     throw new ApiError(`Can't reach ${server}`, 0);
@@ -163,8 +164,11 @@ export function makeApi(server: string, token: string) {
       request<{call: Call; sdp: string}>(server, '/v1/calls', token, {method: 'POST', body: {to, sdp, line}}),
     answer: (id: string, sdp: string) =>
       request<{call: Call; sdp: string}>(server, `/v1/calls/${id}/answer`, token, {method: 'POST', body: {sdp}}),
+    // The same call from a new network: an offer with an ICE restart.
+    reconnect: (id: string, sdp: string, signal: AbortSignal) =>
+      request<{sdp: string}>(server, `/v1/calls/${id}/reconnect`, token, {method: 'POST', body: {sdp}, signal}),
     hangup: (id: string) => request(server, `/v1/calls/${id}/hangup`, token, {method: 'POST', body: {}}),
-    callQuality: (id: string, q: Quality) => request(server, `/v1/calls/${id}/quality`, token, {method: 'POST', body: q}),
+    callQuality: (id: string, q: Quality & {timeline: string}) => request(server, `/v1/calls/${id}/quality`, token, {method: 'POST', body: q}),
     dtmf: (id: string, key: string) => request(server, `/v1/calls/${id}/dtmf`, token, {method: 'POST', body: {key}}),
     voicemails: () => request<Voicemails>(server, '/v1/voicemails', token),
     voicemailUrl: (id: string) => `${server}/v1/voicemails/${encodeURIComponent(id)}/audio?token=${encodeURIComponent(token)}`,
