@@ -4,6 +4,7 @@ import {SafeAreaProvider, SafeAreaView} from 'react-native-safe-area-context';
 
 import Intro from './components/Intro';
 import {connectEvents, makeApi} from './api';
+import {hasDialLink} from './dialLink';
 import {loadToken, saveToken} from './keystore';
 import {nativeCall} from './nativeCall';
 import {phone} from './phone';
@@ -120,7 +121,7 @@ function Root(): React.JSX.Element {
 
 function Main({onSignOut}: {onSignOut: () => void}): React.JSX.Element {
   const [route, setRoute] = useState<Route>({name: 'home'});
-  const [tab, setTab] = useState<HomeTab>('texts');
+  const [tab, setTab] = useState<HomeTab>(() => (hasDialLink() ? 'dial' : 'texts'));
   const home = () => setRoute({name: 'home'});
 
   // Android back: to home, then out of the app.
