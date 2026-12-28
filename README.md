@@ -86,14 +86,19 @@ run-sippycup`. The fake answers your calls with a tone and rings you on
 - **VoIP.ms audio (RTP)** uses one UDP port per call, from
   `SIPPYCUP_RTP_PORTS` (10000-10199). There are two ways to run it:
   - *Direct (default):* the server sends first, and VoIP.ms (NAT=yes)
-    answers where that came from. Nothing to forward.
+    answers where that came from. Nothing to forward. With a public address,
+    open the range in the firewall (UDP) so VoIP.ms's first packets get in.
   - *Behind Super Matrix:* make one public UDP bridge with **Ports** set to
     the size of the range, for example public 10000 with 19 ports leading to
     127.0.0.1:20000. Then set `SIPPYCUP_RTP_PORTS=20000-20018`,
     `SIPPYCUP_RTP_PUBLIC_PORT=10000` and `SIPPYCUP_PUBLIC_IP` to the
     server's public address. The RTP ports are then bound on loopback only;
     each call tells VoIP.ms the bridge's port for it, the server never sends
-    first, and its replies go back through the bridge.
+    first, and its replies go back through the bridge. If VoIP.ms waits for
+    our audio before sending its own, such a call is silent both ways, so
+    prefer direct wherever the server can reach the internet.
+- **A silent call** shows in the log as "answered, but no audio from
+  VoIP.ms", with the address we were sending to and how much we sent.
 - **App audio (WebRTC)** goes to one UDP port on the server, 10200, shared
   by every call. Give it a public UDP bridge on the same port (or forward
   it), and set `SIPPYCUP_PUBLIC_IP`.
@@ -114,9 +119,9 @@ run-sippycup`. The fake answers your calls with a tone and rings you on
 | App and API | HTTPS route | `sippy.<domain>` | `127.0.0.1:8090` |
 | App audio | UDP | 10200 | `127.0.0.1:10200` |
 | TURN | TCP, Terminate TLS | 5349 | `127.0.0.1:5349` |
-| VoIP.ms audio | UDP, Ports 19 | 10000-10018 | `127.0.0.1:20000-20018` |
 
-SIP itself stays outbound to VoIP.ms, over TLS.
+VoIP.ms's side needs no bridge: SIP goes out over TLS, and call audio goes
+direct (above).
 
 On Super Matrix's own box the bridges own the public ports, so sippy listens
 elsewhere and announces theirs: `SIPPYCUP_WEBRTC_PORT=20200` with

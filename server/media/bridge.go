@@ -138,6 +138,8 @@ type Bridge struct {
 	offered   bool
 	closed    bool
 	ringStop  chan struct{} // the ringback playing to the app, if any
+	ringing   bool          // it's playing now
+	answered  bool
 
 	fromVoIPms, fromApp, sentVoIPms, forged atomic.Int64 // packet counts, logged at the end
 	OnFailed                                func()       // the app leg died (ICE failed, the app went away)
@@ -436,13 +438,17 @@ func (b *Bridge) Start() {
 }
 
 // sendApp plays p to the app: VoIP.ms's audio (theirs), or our ringback until
-// that starts.
+// there's something to hear in that. Early media can be plain silence, which
+// mustn't cut the ringing off; an answer stops it either way (StopRingback).
 func (b *Bridge) sendApp(p *rtp.Packet, theirs bool) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	if theirs {
-		b.theirs = true
-	} else if b.theirs {
+		if b.ringing && !audible(p.Payload) {
+			return
+		}
+		b.theirs, b.ringing = true, false
+	} else if b.theirs || !b.ringing {
 		return
 	}
 	if b.out == nil {
@@ -455,6 +461,36 @@ func (b *Bridge) sendApp(p *rtp.Packet, theirs bool) {
 	q := *p
 	q.SequenceNumber, q.Timestamp = seq, ts
 	_ = b.out.WriteRTP(&q)
+}
+
+// silentAfter is how long an answered call may go without a packet from
+// VoIP.ms before that's logged as a silent call.
+const silentAfter = 3 * time.Second
+
+// Answered says the call was picked up: the ringback stops, and if no audio
+// comes from VoIP.ms soon after, the log says so, with what we sent.
+func (b *Bridge) Answered() {
+	b.StopRingback()
+	b.mu.Lock()
+	first := !b.answered
+	b.answered = true
+	b.mu.Unlock()
+	if first {
+		time.AfterFunc(silentAfter, b.checkSilent)
+	}
+}
+
+func (b *Bridge) checkSilent() {
+	b.mu.Lock()
+	closed, to := b.closed, ""
+	if b.remote != nil {
+		to = b.remote.String()
+	}
+	b.mu.Unlock()
+	if closed || b.fromVoIPms.Load() > 0 {
+		return
+	}
+	b.e.log.Warn("answered, but no audio from VoIP.ms", "port", b.port, "sendingTo", to, "sentVoIPms", b.sentVoIPms.Load(), "fromApp", b.fromApp.Load(), "forged", b.forged.Load())
 }
 
 // punch sends a few frames of silence so NATs on the way open up for the

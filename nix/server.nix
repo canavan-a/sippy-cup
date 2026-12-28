@@ -122,9 +122,10 @@ in
         type = lib.types.str;
         default = "10000-10199";
         description = ''
-          UDP range for call audio to and from VoIP.ms. Nothing to forward:
-          the server sends first and VoIP.ms (NAT=yes) answers to where it
-          came from.
+          UDP range for call audio to and from VoIP.ms. The server sends
+          first and VoIP.ms (NAT=yes) answers to where it came from, so
+          nothing has to be forwarded; with a public address, opening the
+          range in the firewall lets VoIP.ms's first packets in too.
         '';
       };
       rtpPublicPort = lib.mkOption {
@@ -136,6 +137,8 @@ in
           public UDP bridge range (Ports = the size of rtpPorts) that leads to
           rtpPorts on this machine. rtpPorts are then bound on 127.0.0.1 only,
           and calls announce publicIP and the bridge's port. Needs publicIP.
+          The server can't send first through a bridge: a call where VoIP.ms
+          waits for our audio stays silent. Prefer rtpPorts on their own.
         '';
       };
       webrtcPort = lib.mkOption {

@@ -5,6 +5,7 @@ import (
 	"io"
 	"log/slog"
 	"net"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -95,6 +96,7 @@ func TestRingbackUntilTheirAudio(t *testing.T) {
 	}
 	b.Start()
 	theirs := bytes.Repeat([]byte{0x42}, 160)
+	var talking atomic.Bool // until then their early media is silence
 	stop := make(chan struct{})
 	defer close(stop)
 	go func() {
@@ -104,11 +106,24 @@ func TestRingbackUntilTheirAudio(t *testing.T) {
 				return
 			case <-time.After(20 * time.Millisecond):
 			}
-			p := rtp.Packet{Header: rtp.Header{Version: 2, PayloadType: 0, SequenceNumber: seq, Timestamp: uint32(seq) * 160, SSRC: 7}, Payload: theirs}
+			payload := silence[:]
+			if talking.Load() {
+				payload = theirs
+			}
+			p := rtp.Packet{Header: rtp.Header{Version: 2, PayloadType: 0, SequenceNumber: seq, Timestamp: uint32(seq) * 160, SSRC: 7}, Payload: payload}
 			raw, _ := p.Marshal()
 			_, _ = voip.WriteToUDP(raw, &net.UDPAddr{IP: net.IPv4(127, 0, 0, 1), Port: b.port})
 		}
 	}()
+	time.Sleep(200 * time.Millisecond)
+	if b.fromVoIPms.Load() == 0 {
+		t.Fatal("their silence never arrived")
+	}
+	for len(heard) > 0 {
+		<-heard
+	}
+	wait("the ringback over their silence", isRingTone)
+	talking.Store(true)
 	wait("their audio", func(p []byte) bool { return bytes.Equal(p, theirs) })
 	time.Sleep(100 * time.Millisecond) // anything already in flight
 	for len(heard) > 0 {
@@ -129,4 +144,19 @@ func isRingTone(p []byte) bool {
 		}
 	}
 	return false
+}
+
+// Once they answer, their audio goes through even when it's silence.
+func TestAnswerEndsRingback(t *testing.T) {
+	b := &Bridge{ringStop: make(chan struct{}), ringing: true}
+	quiet := &rtp.Packet{Payload: silence[:]}
+	b.sendApp(quiet, true)
+	if b.theirs {
+		t.Fatal("silence took over from the ringback")
+	}
+	b.StopRingback()
+	b.sendApp(quiet, true)
+	if !b.theirs {
+		t.Fatal("their audio was held back after the answer")
+	}
 }
