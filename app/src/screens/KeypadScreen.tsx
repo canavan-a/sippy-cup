@@ -3,6 +3,7 @@ import {Pressable, StyleSheet, Text, View} from 'react-native';
 
 import FromLine from '../components/FromLine';
 import {Icon} from '../components/Icon';
+import {takeDialLink} from '../dialLink';
 import {formatNumber, toE164} from '../format';
 import {useSendingLine} from '../lines';
 import {nativeCall} from '../nativeCall';
@@ -30,7 +31,7 @@ export default function KeypadScreen(): React.JSX.Element {
   const def = useSendingLine();
   const [line, setLine] = useState<string | null>(null);
   const from = line ?? def;
-  const [number, setNumber] = useState('');
+  const [number, setNumber] = useState(takeDialLink);
   const e164 = toE164(number);
 
   return (

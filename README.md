@@ -15,7 +15,8 @@ phones ── VoIP.ms (newyork3) ──SIP over TLS, SRTP── sippy-cup server
   to end, so nothing is transcoded.
   - **Web:** a ringing screen with the caller's number, a ring tone, a
     flashing tab title, and a system notification when the tab is in the
-    background.
+    background. A link can open the keypad with a number filled in:
+    `https://<your server>/?dial=5185551234`. It never calls by itself.
   - **Android:** a background service listens for calls (no Google push
     needed) and rings with a full-screen call notification over the lock
     screen, with Answer/Decline. During a call it runs as a phone-call
