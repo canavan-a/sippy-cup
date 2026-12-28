@@ -263,15 +263,23 @@ func (a *API) listVoicemails(c *gin.Context) {
 	c.JSON(http.StatusOK, out)
 }
 
-// voicemailAudio serves a recording. Players can't send a header, so the
-// token may come as ?token=, as for pictures.
-func (a *API) voicemailAudio(c *gin.Context) {
+// playerSession checks a request for audio.
+func (a *API) playerSession(c *gin.Context) bool {
 	tok := bearer(c.Request)
 	if tok == "" {
 		tok = c.Query("token")
 	}
 	if !a.validSession(tok) {
 		abort(c, http.StatusUnauthorized, "sign in again")
+		return false
+	}
+	return true
+}
+
+// voicemailAudio serves a recording. Players can't send a header, so the
+// token may come as ?token=, as for pictures.
+func (a *API) voicemailAudio(c *gin.Context) {
+	if !a.playerSession(c) {
 		return
 	}
 	v, err := database.First[database.Voicemail](a.db.Where("id = ? AND has_audio AND deleted_at IS NULL", c.Param("id")))

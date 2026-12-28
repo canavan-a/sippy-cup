@@ -5,6 +5,7 @@ import (
 	"io"
 	"log/slog"
 	"net"
+	"path/filepath"
 	"strconv"
 	"testing"
 	"time"
@@ -154,6 +155,27 @@ func TestBridge(t *testing.T) {
 		if p.Unmarshal(buf[:n]) == nil && bytes.Equal(p.Payload, spoken) {
 			break
 		}
+	}
+
+	// With both talking, a recording has both.
+	path := filepath.Join(t.TempDir(), "call.wav")
+	rec, err := b.Record(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	time.Sleep(600 * time.Millisecond)
+	if _, err := rec.Stop(); err != nil {
+		t.Fatal(err)
+	}
+	both, mixed := ulawToLinear[0x42]+ulawToLinear[0x24], 0
+	wav := readWAV(t, path)
+	for _, v := range wav {
+		if v == both {
+			mixed++
+		}
+	}
+	if mixed < len(wav)/2 {
+		t.Fatalf("both sides are in %d of %d samples", mixed, len(wav))
 	}
 
 	// A DTMF key goes out as telephone-event packets.

@@ -89,6 +89,7 @@ func main() {
 	}
 	a.AdoptOldRows()
 	a.EndStaleCalls()
+	a.FinishRecordings()
 	for _, s := range sips {
 		s.OnState = func(voip.State) { a.LineStateChanged() }
 	}

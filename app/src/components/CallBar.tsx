@@ -41,6 +41,7 @@ export default function CallBar(): React.JSX.Element | null {
         accessibilityRole="button"
         accessibilityLabel={call.phase === 'ended' ? `Call with ${who} ended. Dismiss` : `Call with ${who}, ${status}. Open`}>
         <View style={[styles.live, {backgroundColor: call.phase === 'ended' ? t.textMuted : t.success}]} />
+        {call.recording ? <Icon name="record" size={15} color={t.danger} /> : null}
         {call.muted ? <Icon name="mic-off" size={15} color={t.textMuted} /> : null}
         <Text style={[styles.who, {color: t.text}]} numberOfLines={1}>
           {who}

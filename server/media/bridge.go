@@ -143,6 +143,7 @@ type Bridge struct {
 	ringStop  chan struct{} // the ringback playing to the app, if any
 	ringing   bool          // it's playing now
 	answered  bool
+	rec       *Recorder // the recording under way, if any
 
 	fromVoIPms, fromApp, sentVoIPms, forged atomic.Int64 // packet counts, logged at the end
 	OnFailed                                func()       // the app leg died (ICE failed, the app went away)
@@ -482,9 +483,13 @@ func (b *Bridge) sendApp(p *rtp.Packet, theirs bool) {
 	if b.out == nil {
 		return // the app's leg isn't set up yet
 	}
-	seq, ts, ok := b.toApp.next(&p.Header, time.Now())
+	now := time.Now()
+	seq, ts, ok := b.toApp.next(&p.Header, now)
 	if !ok {
 		return
+	}
+	if b.rec != nil && theirs {
+		b.rec.add(fromThem, ts, p.Payload, now)
 	}
 	q := *p
 	q.SequenceNumber, q.Timestamp = seq, ts
@@ -541,7 +546,11 @@ var silence = func() (s [frame]byte) {
 
 func (b *Bridge) toVoIPms(p *rtp.Packet) {
 	b.mu.Lock()
-	seq, ts, ok := b.toLine.next(&p.Header, time.Now())
+	now := time.Now()
+	seq, ts, ok := b.toLine.next(&p.Header, now)
+	if ok && b.rec != nil {
+		b.rec.add(fromUs, ts, p.Payload, now)
+	}
 	b.mu.Unlock()
 	if ok {
 		b.sendFrame(seq, ts, p.Payload, p.Marker)

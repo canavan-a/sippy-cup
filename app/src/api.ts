@@ -65,6 +65,18 @@ export interface Call {
   answeredAt?: string;
   endedAt?: string;
   reason?: string;
+  recording?: boolean; // right now
+}
+
+/** A call, or part of one, that someone recorded. */
+export interface Recording {
+  id: string;
+  callId: string;
+  line: string;
+  direction: 'in' | 'out';
+  peer: string;
+  seconds: number;
+  startedAt: string;
 }
 
 /** A message a caller left. */
@@ -102,6 +114,7 @@ export type ServerEvent =
   | {type: 'deleted'; message: Pick<Message, 'id' | 'line' | 'peer'>}
   | {type: 'call'; call: Call}
   | ({type: 'voicemails'} & Voicemails)
+  | {type: 'recordings'; recordings: Recording[]}
   | {type: 'contacts'; contacts: Contact[]};
 
 export class ApiError extends Error {
@@ -170,6 +183,10 @@ export function makeApi(server: string, token: string) {
     hangup: (id: string) => request(server, `/v1/calls/${id}/hangup`, token, {method: 'POST', body: {}}),
     callQuality: (id: string, q: Quality & {timeline: string}) => request(server, `/v1/calls/${id}/quality`, token, {method: 'POST', body: q}),
     dtmf: (id: string, key: string) => request(server, `/v1/calls/${id}/dtmf`, token, {method: 'POST', body: {key}}),
+    record: (id: string, on: boolean) => request<{call: Call}>(server, `/v1/calls/${id}/record`, token, {method: 'POST', body: {on}}).then(r => r.call),
+    recordings: () => request<{recordings: Recording[]}>(server, '/v1/recordings', token).then(r => r.recordings),
+    recordingUrl: (id: string) => `${server}/v1/recordings/${encodeURIComponent(id)}/audio?token=${encodeURIComponent(token)}`,
+    deleteRecording: (id: string) => request(server, `/v1/recordings/${encodeURIComponent(id)}`, token, {method: 'DELETE'}),
     voicemails: () => request<Voicemails>(server, '/v1/voicemails', token),
     voicemailUrl: (id: string) => `${server}/v1/voicemails/${encodeURIComponent(id)}/audio?token=${encodeURIComponent(token)}`,
     readVoicemail: (id: string, read: boolean) => request(server, `/v1/voicemails/${encodeURIComponent(id)}/read`, token, {method: 'POST', body: {read}}),

@@ -23,6 +23,9 @@ export interface PhoneCall {
   // Our number the call is on (E.164).
   line: string;
   answeredAt?: number;
+  // The server is recording it.
+  recording?: boolean;
+  recordError?: string;
   muted: boolean;
   speaker: boolean;
   // Shrunk to the bar over the app, so you can text and look around mid-call.
@@ -349,7 +352,8 @@ export const phone = {
         end('Answered on another device');
         return;
       }
-      set({...current, phase: 'active', answeredAt: Date.now()});
+      // More than once for one call: recording, or the socket coming back.
+      set({...current, phase: 'active', answeredAt: current.answeredAt ?? Date.now(), recording: !!c.recording});
       return;
     }
     if (['done', 'missed', 'declined', 'failed'].includes(c.status)) end(reasonText(c));
@@ -462,6 +466,19 @@ export const phone = {
   minimize(on: boolean) {
     if (current.phase === 'idle') return;
     set({...current, minimized: on});
+  },
+
+  /** Starts or stops recording the call, on the server. */
+  async toggleRecord() {
+    const {id, recording} = current;
+    if (!api || !id || current.phase !== 'active') return;
+    set({...current, recordError: undefined});
+    try {
+      const c = await api.record(id, !recording);
+      if (current.id === id && current.phase === 'active') set({...current, recording: !!c.recording});
+    } catch (e) {
+      if (current.id === id && current.phase === 'active') set({...current, recordError: capitalize(errorText(e))});
+    }
   },
 
   toggleSpeaker() {
