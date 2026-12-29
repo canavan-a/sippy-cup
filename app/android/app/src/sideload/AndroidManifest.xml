@@ -14,6 +14,9 @@
         </intent-filter>
       </receiver>
 
+      <!-- The outcome of an update the app installs itself (UpdateInstaller.kt). -->
+      <receiver android:name=".UpdateResultReceiver" android:exported="false" />
+
       <!-- Serves the downloaded APK to the system package installer. -->
       <provider
         android:name="androidx.core.content.FileProvider"
