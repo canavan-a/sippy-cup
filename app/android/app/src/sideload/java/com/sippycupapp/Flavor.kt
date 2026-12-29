@@ -15,7 +15,9 @@ object Flavor {
   // the app is on screen, or as soon as it comes back (UpdateInstaller.kt).
   fun onResume(activity: Activity) {
     UpdateInstaller.foreground = true
-    UpdateInstaller.promptIfPending(activity)
+    val asked = activity.intent?.getBooleanExtra(UpdateInstaller.EXTRA_INSTALL, false) == true
+    if (asked) activity.intent.removeExtra(UpdateInstaller.EXTRA_INSTALL)
+    UpdateInstaller.promptIfPending(activity, asked)
   }
 
   fun onPause() {

@@ -1,17 +1,22 @@
 package com.sippycupapp
 
+import android.Manifest
 import android.app.DownloadManager
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageInstaller
 import android.net.Uri
 import android.os.Build
 import android.os.Environment
+import android.util.Log
+import androidx.annotation.RequiresApi
 import androidx.core.app.NotificationCompat
 import androidx.core.content.FileProvider
 import java.io.File
+import kotlin.concurrent.thread
 
 /**
  * The background half of an app update. A download the user started is
@@ -25,6 +30,10 @@ object UpdateInstaller {
   private const val PREFS = "sippycup.update"
   private const val CHANNEL = "sippycup-updates"
   private const val NOTIFY_ID = 0x5c_0d
+  private const val TAG = "UpdateInstaller"
+
+  /** MainActivity, opened from the "ready to install" notification. */
+  const val EXTRA_INSTALL = "sippycup.installUpdate"
 
   /** Set by MainActivity: whether the app is on screen right now. */
   @Volatile var foreground = false
@@ -73,10 +82,13 @@ object UpdateInstaller {
     if (foreground) prompt(c)
   }
 
-  /** On returning to the app: open the installer once for a finished download. */
-  fun promptIfPending(c: Context) {
+  /**
+   * On returning to the app: open the installer once for a finished download,
+   * or again if [asked] (the notification was tapped).
+   */
+  fun promptIfPending(c: Context, asked: Boolean = false) {
     val p = prefs(c)
-    if (!p.getBoolean("ready", false) || p.getBoolean("prompted", false)) return
+    if (!p.getBoolean("ready", false) || (p.getBoolean("prompted", false) && !asked)) return
     val version = p.getString("version", null) ?: return
     if (!apkFile(c, version).exists() || !newerThanInstalled(c, version)) {
       p.edit().clear().apply()
@@ -87,12 +99,74 @@ object UpdateInstaller {
   }
 
   private fun prompt(c: Context) {
+    val app = c.applicationContext
+    val version = prefs(app).getString("version", null) ?: return
+    if (Build.VERSION.SDK_INT < 34) {
+      openSystemInstaller(app)
+      return
+    }
+    prefs(app).edit().putBoolean("prompted", true).apply()
+    thread(name = "sippycup-update") {
+      try {
+        installKeepingPermissions(app, apkFile(app, version))
+      } catch (e: Exception) {
+        Log.w(TAG, "own install failed, using the system installer", e)
+        openSystemInstaller(app)
+      }
+    }
+  }
+
+  /** Hand the APK to the phone's installer. */
+  fun openSystemInstaller(c: Context) {
     val version = prefs(c).getString("version", null) ?: return
     try {
       c.startActivity(installIntent(c, version).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
       prefs(c).edit().putBoolean("prompted", true).apply()
     } catch (_: Exception) {
       // The notification still offers it.
+    }
+  }
+
+  /**
+   * Install from the app itself, so the update can say that full-screen calls
+   * stay on: installed by the phone's installer, they came back off after
+   * each update. It's the one special permission Android 14+ lets any
+   * installer set. If it's off now, it's left alone. Android still asks the
+   * user to confirm (UpdateResultReceiver opens that).
+   */
+  @RequiresApi(34)
+  private fun installKeepingPermissions(c: Context, apk: File) {
+    val installer = c.packageManager.packageInstaller
+    // Left over from an update that was never confirmed.
+    installer.mySessions.forEach { runCatching { installer.abandonSession(it.sessionId) } }
+    val params =
+        PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL).apply {
+          setAppPackageName(c.packageName)
+          setSize(apk.length())
+          if (c.getSystemService(NotificationManager::class.java).canUseFullScreenIntent()) {
+            setPermissionState(
+                Manifest.permission.USE_FULL_SCREEN_INTENT, PackageInstaller.SessionParams.PERMISSION_STATE_GRANTED)
+          }
+        }
+    val id = installer.createSession(params)
+    try {
+      installer.openSession(id).use { session ->
+        session.openWrite("sippycup.apk", 0, apk.length()).use { out ->
+          apk.inputStream().use { it.copyTo(out, 1 shl 16) }
+          session.fsync(out)
+        }
+        // Mutable: the system adds the result to it.
+        val result =
+            PendingIntent.getBroadcast(
+                c,
+                NOTIFY_ID,
+                Intent(c, UpdateResultReceiver::class.java),
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_MUTABLE)
+        session.commit(result.intentSender)
+      }
+    } catch (e: Exception) {
+      runCatching { installer.abandonSession(id) }
+      throw e
     }
   }
 
@@ -112,7 +186,9 @@ object UpdateInstaller {
         PendingIntent.getActivity(
             c,
             NOTIFY_ID,
-            installIntent(c, version),
+            Intent(c, MainActivity::class.java)
+                .putExtra(EXTRA_INSTALL, true)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
     val n =
         NotificationCompat.Builder(c, CHANNEL)
